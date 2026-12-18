@@ -2,8 +2,7 @@ extends Node3D
 ## Двухактная интерактивная 3D-реконструкция (Godot 4.7.2, строгая статическая типизация).
 ##
 ## АКТ 1 (0.0 - 15.0 c): ночная улица Лос-Анджелеса - точная реконструкция
-## инцидента по секундам, синяя сфера слышимости SAMP (15 м), красная линия
-## прямой видимости (Raycast) от Луки до пострадавшего, ракурс Admin POV.
+## инцидента по секундам, синяя сфера слышимости SAMP (15 м), ракурс Admin POV.
 ## АКТ 2 (с 15.5 c): плавный переход (fade-out / fade-in через ColorRect)
 ## в брифинг-зал отдела ФБР, где те же участники в костюмах разбирают
 ## официальный Кейс-файл на большом проекционном экране.
@@ -22,7 +21,8 @@ extends Node3D
 ##
 ## Управление: WASD + зажатая ПКМ - полёт, Shift - ускорение,
 ## Space / Ctrl - вверх / вниз, Tab - 5 фиксированных точек,
-## F - мгновенный телепорт между Улицей ЛА и Отделом ФБР, R - повтор сцены.
+## F - мгновенный телепорт между Улицей ЛА и Отделом ФБР,
+## R - повтор сцены, L - фонарик камеры, H - секретный режим «Глаза Правды».
 
 # ---------------------------------------------------------------------------
 # Константы раскладки уровня (метры)
@@ -93,9 +93,6 @@ var _air_label: Label3D
 # Визуализации Акта 1.
 var _sphere: MeshInstance3D
 var _sphere_label: Label3D
-var _los_mesh: MeshInstance3D
-var _los_box: BoxMesh
-var _los_label: Label3D
 # Интерфейс.
 var _fade_rect: ColorRect
 var _aimbot_label: Label
@@ -103,6 +100,10 @@ var _view_label: Label
 var _view_label_timer: float = 0.0
 var _aimbot_timer: float = 0.0
 var _aimbot_cooldown: float = 0.0
+# Фонарик камеры и плашка режима «Глаза Правды».
+var _flashlight: SpotLight3D
+var _truth_panel: PanelContainer
+var _truth_timer: float = 0.0
 # Ракурсы.
 var _view_index: int = 0
 var _view_positions: Array[Vector3] = []
@@ -139,8 +140,8 @@ func _ready() -> void:
 	_build_street_lamps()
 	_build_motorcycle()
 	_build_characters()
+	_build_boombox()
 	_build_sound_sphere()
-	_build_los_line()
 	_build_fbi_room()
 	_build_ui()
 	_build_camera()
@@ -470,7 +471,10 @@ func _build_characters() -> void:
 	_system_label = _make_label(self, "", 40, Color(0.4, 1.0, 0.5),
 			Vector3(0.0, 5.6, GROUP_Z), 900.0)
 	_system_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	_system_label.visible = false
+	# Исходный факт присутствует с 0.0 секунды - ещё до приезда Луки.
+	_system_label.text = "[СИСТЕМА]: Вызов полиции и медиков (/callw) "
+	_system_label.text += "уже оформлен по всем правилам."
+	_system_label.visible = true
 	_ic_label = _make_label(self, "", 36, Color(0.5, 0.9, 1.0),
 			Vector3(0.0, 4.95, GROUP_Z), 950.0)
 	_ic_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
@@ -558,43 +562,36 @@ func _build_sound_sphere() -> void:
 
 
 # ---------------------------------------------------------------------------
-# Красная линия прямой видимости (Raycast): Лука не смотрит на ДТП
+# Пасхалка №1: переносная магнитола рядом с компанией на тротуаре
 # ---------------------------------------------------------------------------
-func _build_los_line() -> void:
-	var line_mat: StandardMaterial3D = StandardMaterial3D.new()
-	line_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	line_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	line_mat.albedo_color = Color(1.0, 0.15, 0.15, 0.9)
-	line_mat.emission_enabled = true
-	line_mat.emission = Color(1.0, 0.1, 0.1)
-	line_mat.emission_energy_multiplier = 2.0
-	_los_box = BoxMesh.new()
-	_los_box.size = Vector3(0.05, 0.05, 1.0)
-	_los_box.material = line_mat
-	_los_mesh = MeshInstance3D.new()
-	_los_mesh.mesh = _los_box
-	add_child(_los_mesh)
-	_los_label = _make_label(self,
-			"Raycast: Лука НЕ смотрит в сторону ДТП", 40,
-			Color(1.0, 0.3, 0.3), Vector3.ZERO, 1100.0)
-	_los_label.no_depth_test = true
-
-
-func _update_los_line() -> void:
-	var from_pos: Vector3 = _luka.to_global(Vector3(0.0, 1.85, 0.0))
-	var to_pos: Vector3 = _erling.to_global(Vector3(0.0, 1.9, 0.0))
-	var delta: Vector3 = to_pos - from_pos
-	var dist: float = delta.length()
-	if dist < 0.05:
-		return
-	var dir: Vector3 = delta / dist
-	var mid: Vector3 = (from_pos + to_pos) * 0.5
-	_los_box.size = Vector3(0.05, 0.05, dist)
-	var gt: Transform3D = _los_mesh.global_transform
-	gt.origin = mid
-	gt.basis = Basis.looking_at(dir)
-	_los_mesh.global_transform = gt
-	_los_label.position = mid + Vector3(0.0, 0.6, 0.0)
+func _build_boombox() -> void:
+	var root: Node3D = Node3D.new()
+	root.position = Vector3(-3.4, SIDEWALK_HEIGHT, GROUP_Z + 0.4)
+	root.rotation.y = deg_to_rad(15.0)
+	add_child(root)
+	var body_mat: StandardMaterial3D = _mat(Color(0.12, 0.12, 0.14), 0.7)
+	var speaker_mat: StandardMaterial3D = _mat(Color(0.05, 0.05, 0.06), 0.9)
+	var trim_mat: StandardMaterial3D = _mat(Color(0.35, 0.35, 0.38), 0.5, 0.6)
+	# Корпус магнитолы.
+	_box(root, Vector3(0.72, 0.38, 0.26), Vector3(0.0, 0.19, 0.0), body_mat)
+	# Два динамика-цилиндрика на лицевой панели.
+	var speaker_xs: Array[float] = [-0.2, 0.2]
+	for sx in speaker_xs:
+		var speaker: CSGCylinder3D = _cylinder(
+				root, 0.11, 0.05, Vector3(sx, 0.19, 0.14), speaker_mat)
+		speaker.rotation_degrees.x = 90.0
+	# Кассетное окно и кнопки.
+	_box(root, Vector3(0.16, 0.1, 0.03),
+			Vector3(0.0, 0.19, 0.135), _emissive_mat(Color(0.9, 0.7, 0.2), 0.8))
+	_box(root, Vector3(0.3, 0.04, 0.08),
+			Vector3(0.0, 0.4, 0.06), trim_mat)
+	# Переносная ручка сверху.
+	_box(root, Vector3(0.46, 0.05, 0.05),
+			Vector3(0.0, 0.47, 0.0), trim_mat)
+	# Ярко-жёлтый 3D-стикер над магнитолой.
+	_make_label(root,
+			"FM 104.8 — IDA KOCH LIVE | Лучше звоните Солу", 40,
+			Color(1.0, 0.85, 0.05), Vector3(0.0, 0.85, 0.0), 1100.0)
 
 
 # ---------------------------------------------------------------------------
@@ -647,8 +644,9 @@ func _build_fbi_room() -> void:
 			Vector3(FBI_X, 0.34, -2.0), wood)
 	_box(self, Vector3(0.4, 0.68, 1.6),
 			Vector3(FBI_X, 0.34, 2.0), wood)
-	# Стулья вокруг стола.
+	# Стулья вокруг стола, улики на столе, экран и сейф.
 	_build_fbi_characters()
+	_build_table_evidence()
 	_build_fbi_screen()
 	_build_safe()
 
@@ -794,6 +792,32 @@ func _build_safe() -> void:
 
 
 # ---------------------------------------------------------------------------
+# Пасхалка №2: красная папка с документами и кружка кофе на столе
+# ---------------------------------------------------------------------------
+func _build_table_evidence() -> void:
+	# Столешница: центр 0.75, толщина 0.14 -> верх на высоте 0.82.
+	var folder_mat: StandardMaterial3D = _mat(Color(0.85, 0.08, 0.08), 0.6)
+	_box(self, Vector3(0.5, 0.035, 0.66),
+			Vector3(FBI_X - 0.35, 0.84, -1.2), folder_mat)
+	# Белые документы, выглядывающие из папки.
+	_box(self, Vector3(0.44, 0.02, 0.6),
+			Vector3(FBI_X - 0.35, 0.865, -1.2),
+			_mat(Color(0.95, 0.95, 0.92), 0.8))
+	# Кружка кофе с тёмной жидкостью и ручкой.
+	var mug_mat: StandardMaterial3D = _mat(Color(0.9, 0.9, 0.92), 0.5)
+	_cylinder(self, 0.07, 0.17, Vector3(FBI_X + 0.4, 0.905, -1.0), mug_mat)
+	_cylinder(self, 0.06, 0.02, Vector3(FBI_X + 0.4, 0.99, -1.0),
+			_mat(Color(0.25, 0.13, 0.06), 0.4))
+	_box(self, Vector3(0.04, 0.1, 0.07),
+			Vector3(FBI_X + 0.49, 0.9, -1.0), mug_mat)
+	# Читаемая подпись над папкой.
+	_make_label(self,
+			"ДЕЛО №2026: ОБВИНЕНИЕ В ИСПОЛЬЗОВАНИИ НЕЙРОСЕТИ "
+			+ "ДЛЯ ГРАМОТНОГО ТЕКСТА", 34,
+			Color(1.0, 0.45, 0.4), Vector3(FBI_X - 0.2, 1.5, -1.2), 1000.0)
+
+
+# ---------------------------------------------------------------------------
 # Интерфейс: подсказки, имя ракурса, чит-меню, fade-переход
 # ---------------------------------------------------------------------------
 func _build_ui() -> void:
@@ -812,7 +836,7 @@ func _build_ui() -> void:
 	layer.add_child(panel)
 	var hints: Label = Label.new()
 	hints.text = "WASD + ПКМ — полёт | Tab — камеры (вкл. Admin POV и ФБР) "
-	hints.text += "| F — Улица / ФБР | R — повтор"
+	hints.text += "| F — Улица / ФБР | R — повтор | L — фонарик"
 	hints.add_theme_font_size_override("font_size", 15)
 	hints.add_theme_color_override("font_color", Color(0.9, 0.9, 0.9))
 	panel.add_child(hints)
@@ -836,6 +860,38 @@ func _build_ui() -> void:
 	_aimbot_label.offset_bottom = -24.0
 	_aimbot_label.visible = false
 	layer.add_child(_aimbot_label)
+	# Секретная плашка режима «Глаза Правды» (клавиша H, 4 секунды).
+	_truth_panel = PanelContainer.new()
+	_truth_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_truth_panel.offset_left = -340.0
+	_truth_panel.offset_right = 340.0
+	_truth_panel.offset_top = -70.0
+	_truth_panel.offset_bottom = 70.0
+	var truth_style: StyleBoxFlat = StyleBoxFlat.new()
+	truth_style.bg_color = Color(0.02, 0.08, 0.04, 0.82)
+	truth_style.border_color = Color(0.2, 1.0, 0.45)
+	truth_style.set_border_width_all(2)
+	truth_style.set_corner_radius_all(10)
+	truth_style.content_margin_left = 24.0
+	truth_style.content_margin_right = 24.0
+	truth_style.content_margin_top = 14.0
+	truth_style.content_margin_bottom = 14.0
+	_truth_panel.add_theme_stylebox_override("panel", truth_style)
+	_truth_panel.visible = false
+	layer.add_child(_truth_panel)
+	var truth_label: Label = Label.new()
+	truth_label.text = "СИСТЕМНЫЙ АНАЛИЗ: Состав нарушения 2.1 не обнаружен "
+	truth_label.text += "(0 из 6 пунктов). Апелляция одобрена."
+	truth_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	truth_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	truth_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	truth_label.add_theme_font_size_override("font_size", 21)
+	truth_label.add_theme_color_override("font_color",
+			Color(0.55, 1.0, 0.65))
+	truth_label.add_theme_color_override("font_outline_color",
+			Color(0.0, 0.0, 0.0))
+	truth_label.add_theme_constant_override("outline_size", 4)
+	_truth_panel.add_child(truth_label)
 	# Полноэкранный ColorRect для fade-out / fade-in между актами.
 	_fade_rect = ColorRect.new()
 	_fade_rect.color = Color(0.0, 0.0, 0.0, 0.0)
@@ -852,6 +908,16 @@ func _build_camera() -> void:
 	_camera.fov = 70.0
 	_camera.current = true
 	add_child(_camera)
+	# Интерактивный фонарик, дочерний узел активной камеры (клавиша L).
+	_flashlight = SpotLight3D.new()
+	_flashlight.light_energy = 4.5
+	_flashlight.light_color = Color(1.0, 0.96, 0.88)
+	_flashlight.spot_range = 28.0
+	_flashlight.spot_angle = 32.0
+	_flashlight.shadow_enabled = true
+	_flashlight.visible = true
+	_flashlight.position = Vector3(0.0, 0.0, -0.3)
+	_camera.add_child(_flashlight)
 	_view_positions = [
 		Vector3(14.0, 11.0, 16.0),
 		Vector3(4.0, 28.0, 6.0),
@@ -1091,8 +1157,11 @@ func _restart_timeline() -> void:
 		rig.chat_label.position = rig.chat_base_pos
 	_radio_label.visible = false
 	_radio_label.modulate.a = 1.0
-	_system_label.visible = false
+	# Системная отметка - исходный факт, видна сразу с 0.0 секунды.
+	_system_label.text = "[СИСТЕМА]: Вызов полиции и медиков (/callw) "
+	_system_label.text += "уже оформлен по всем правилам."
 	_system_label.modulate.a = 1.0
+	_system_label.visible = true
 	_ic_label.visible = false
 	_ic_label.modulate.a = 1.0
 	_air_label.visible = false
@@ -1102,6 +1171,8 @@ func _restart_timeline() -> void:
 	_aimbot_label.visible = false
 	_aimbot_timer = 0.0
 	_aimbot_cooldown = 0.0
+	_truth_panel.visible = false
+	_truth_timer = 0.0
 	_apply_view(0, 0.0)
 
 
@@ -1123,7 +1194,7 @@ func _process(delta: float) -> void:
 		if _shout_timer <= 0.0:
 			_shout_active = false
 			_luka.chat_label.position = _luka.chat_base_pos
-	_update_los_line()
+	_update_truth_panel(delta)
 	_update_aimbot(delta)
 	_update_panel_highlight(delta)
 	_update_camera(delta)
@@ -1196,6 +1267,14 @@ func _update_aimbot(delta: float) -> void:
 			_aimbot_timer = 3.0
 
 
+func _update_truth_panel(delta: float) -> void:
+	# Плашка «Глаза Правды» держится на экране ровно 4 секунды.
+	if _truth_timer > 0.0:
+		_truth_timer -= delta
+		if _truth_timer <= 0.0:
+			_truth_panel.visible = false
+
+
 func _update_panel_highlight(delta: float) -> void:
 	# Панели Кейс-файла вспыхивают, когда камера подлетает к ним вплотную.
 	if _location != 1:
@@ -1239,6 +1318,11 @@ func _input(event: InputEvent) -> void:
 				_toggle_location()
 			elif k.physical_keycode == KEY_R:
 				_restart_timeline()
+			elif k.physical_keycode == KEY_L:
+				_flashlight.visible = not _flashlight.visible
+			elif k.physical_keycode == KEY_H:
+				_truth_panel.visible = true
+				_truth_timer = 4.0
 
 
 # ---------------------------------------------------------------------------
