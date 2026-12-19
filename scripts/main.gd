@@ -1,146 +1,89 @@
 extends Node3D
-## Двухактная интерактивная 3D-реконструкция (Godot 4.7.2, строгая статическая типизация).
-##
-## АКТ 1 (0.0 - 15.0 c): ночная улица Лос-Анджелеса - точная реконструкция
-## инцидента по секундам, синяя сфера слышимости SAMP (15 м), красная линия
-## прямой видимости (Raycast) от Луки до пострадавшего, ракурс Admin POV.
-## АКТ 2 (с 15.5 c): плавный переход (fade-out / fade-in через ColorRect)
-## в брифинг-зал отдела ФБР, где те же участники в костюмах разбирают
-## официальный Кейс-файл на большом проекционном экране.
-##
-## Хронология Акта 1 (перезапуск клавишей R):
-##   0.0 c  - системная отметка о вызове служб (/callw);
-##   1.5 c  - Luka Stryker подходит со стороны с 14 метров;
-##   3.5 c  - статус IC-диалога компании;
-##   5.5 c  - радиоэфир над телефоном Johnny Caldwell;
-##   7.5 c  - реплика Johnny Caldwell;
-##   9.5 c  - реплика Butch Callaghan;
-##  11.0 c  - смех Luka Stryker;
-##  12.5 c  - крик «КОЧЧЧЧЧЧ!» крупным шрифтом с лёгкой тряской текста;
-##  14.0 c  - надпись «ХРОНОЛОГИЯ ПОДТВЕРЖДЕНА...» в воздухе над улицей;
-##  15.5 c  - fade-out / fade-in, камера переезжает в брифинг-зал ФБР.
-##
-## Управление: WASD + зажатая ПКМ - полёт, Shift - ускорение,
-## Space / Ctrl - вверх / вниз, Tab - 5 фиксированных точек,
-## F - мгновенный телепорт между Улицей ЛА и Отделом ФБР, R - повтор сцены.
 
-# ---------------------------------------------------------------------------
-# Константы раскладки уровня (метры)
-# ---------------------------------------------------------------------------
 const ROAD_LENGTH: float = 90.0
-const ROAD_WIDTH: float = 8.0
-const SIDEWALK_WIDTH: float = 4.0
-const SIDEWALK_HEIGHT: float = 0.15
-const CURB_HEIGHT: float = 0.22
 const GROUP_Z: float = -6.0
-const LUKA_START_X: float = 14.0
-const LUKA_END_X: float = -0.6
-const WALK_DURATION: float = 4.5
 const SAMP_RADIUS: float = 15.0
 const FBI_X: float = 200.0
-const SAFE_DISTANCE: float = 3.0
-const VIEW_COUNT: int = 5
-
-
-# ---------------------------------------------------------------------------
-# Вспомогательные классы
-# ---------------------------------------------------------------------------
-class TimelineEvent:
-	var time: float = 0.0
-	var action: Callable
-	var fired: bool = false
+const WALK_DURATION: float = 4.0
 
 
 class CharacterRig:
 	extends Node3D
 	var display_name: String = ""
-	var body_root: Node3D
-	var left_leg: Node3D
-	var right_leg: Node3D
-	var left_arm: Node3D
-	var right_arm: Node3D
-	var name_label: Label3D
-	var chat_label: Label3D
-	var chat_base_pos: Vector3 = Vector3.ZERO
+	var node_body: Node3D
+	var node_left_leg: Node3D
+	var node_right_leg: Node3D
+	var node_left_arm: Node3D
+	var node_right_arm: Node3D
+	var node_name_label: Label3D
+	var node_chat_label: Label3D
 	var home_position: Vector3 = Vector3.ZERO
 	var walk_target: Vector3 = Vector3.ZERO
-	var walk_facing_yaw: float = 0.0
-	var is_walking: bool = false
 	var walk_progress: float = 0.0
+	var is_walking: bool = false
 
 
-# ---------------------------------------------------------------------------
-# Состояние сцены
-# ---------------------------------------------------------------------------
-var _camera: Camera3D
-var _scene_time: float = 0.0
-var _timeline: Array[TimelineEvent] = []
-var _location: int = 0
-# Участники Акта 1 (улица).
-var _johnny: CharacterRig
-var _butch: CharacterRig
-var _steve: CharacterRig
-var _fletcher: CharacterRig
-var _luka: CharacterRig
-var _erling: CharacterRig
-# Участники Акта 2 (брифинг-зал ФБР).
-var _fbi_rigs: Array[CharacterRig] = []
-# Подписи улицы.
-var _system_label: Label3D
-var _ic_label: Label3D
-var _radio_label: Label3D
-var _air_label: Label3D
-# Визуализации Акта 1.
-var _sphere: MeshInstance3D
-var _sphere_label: Label3D
-var _los_mesh: MeshInstance3D
-var _los_box: BoxMesh
-var _los_label: Label3D
-# Интерфейс.
-var _fade_rect: ColorRect
-var _aimbot_label: Label
-var _view_label: Label
-var _view_label_timer: float = 0.0
-var _aimbot_timer: float = 0.0
-var _aimbot_cooldown: float = 0.0
-# Ракурсы.
-var _view_index: int = 0
-var _view_positions: Array[Vector3] = []
-var _view_targets: Array[Vector3] = []
-var _view_names: Array[String] = []
-# Сейф ФБР (пасхалка).
-var _safe_pos: Vector3 = Vector3.ZERO
-var _fbi_panel_mats: Array[StandardMaterial3D] = []
-var _fbi_panel_positions: Array[Vector3] = []
-# Твины и ввод.
-var _cam_tween: Tween
-var _luka_turn_tween: Tween
-var _act_tween: Tween
-var _radio_tween: Tween
-var _air_tween: Tween
-var _misc_tweens: Array[Tween] = []
-var _rig_chat_tweens: Dictionary[CharacterRig, Tween] = {}
-var _shout_active: bool = false
-var _shout_timer: float = 0.0
-var _rmb_held: bool = false
-var _light_pool_texture: Texture2D
-var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+class TimelineEvent:
+	var time: float = 0.0
+	var action: Callable = Callable()
+	var fired: bool = false
 
 
-# ---------------------------------------------------------------------------
-# Инициализация
-# ---------------------------------------------------------------------------
+var node_camera: Camera3D
+var node_flashlight: SpotLight3D
+var node_hud_layer: CanvasLayer
+var node_chat_log: RichTextLabel
+var node_hud_label: Label
+var node_fade_rect: ColorRect
+var node_filter_rect: ColorRect
+var node_inspection_panel: PanelContainer
+var node_inspection_text: Label
+var node_prompt_label: Label
+var node_system_label: Label3D
+var node_ic_label: Label3D
+var node_radio_label: Label3D
+var node_air_label: Label3D
+var node_samp_sphere: MeshInstance3D
+var node_sound_sphere: MeshInstance3D
+var node_johnny: CharacterRig
+var node_butch: CharacterRig
+var node_steve: CharacterRig
+var node_fletcher: CharacterRig
+var node_luka: CharacterRig
+var node_victim: CharacterRig
+var node_fbi_rigs: Array[CharacterRig] = []
+var node_evidence: Array[Node3D] = []
+var node_fbi_panel_mats: Array[StandardMaterial3D] = []
+var node_fbi_panel_positions: Array[Vector3] = []
+var node_safe: Node3D
+var node_timeline: Array[TimelineEvent] = []
+var node_fade_tween: Tween
+var node_walk_time: float = 0.0
+var node_scene_time: float = 0.0
+var node_view_index: int = 0
+var node_act: int = 0
+var node_filter_enabled: bool = true
+var node_flashlight_enabled: bool = true
+var node_mouse_held: bool = false
+var node_shout_time: float = 0.0
+var node_evidence_titles: Array[String] = []
+var node_evidence_texts: Array[String] = []
+var node_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var node_camera_positions: Array[Vector3] = []
+var node_camera_targets: Array[Vector3] = []
+var node_inspected_index: int = -1
+var node_hud_star_on: bool = true
+var node_blink_time: float = 0.0
+
+
 func _ready() -> void:
-	_rng.seed = 1337
-	_light_pool_texture = _make_radial_texture(128)
+	node_rng.seed = 2006
 	_build_environment()
 	_build_street()
 	_build_buildings()
-	_build_street_lamps()
+	_build_lamps()
 	_build_motorcycle()
 	_build_characters()
-	_build_sound_sphere()
-	_build_los_line()
 	_build_fbi_room()
 	_build_ui()
 	_build_camera()
@@ -148,1220 +91,1026 @@ func _ready() -> void:
 	_restart_timeline()
 
 
-# ---------------------------------------------------------------------------
-# Окружение: ночное небо, дымка, Glow
-# ---------------------------------------------------------------------------
 func _build_environment() -> void:
 	var sky: Sky = Sky.new()
-	var sky_mat: ProceduralSkyMaterial = ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.015, 0.025, 0.07)
-	sky_mat.sky_horizon_color = Color(0.09, 0.07, 0.13)
-	sky_mat.sky_curve = 0.12
-	sky_mat.sky_energy_multiplier = 0.7
-	sky_mat.ground_bottom_color = Color(0.005, 0.005, 0.012)
-	sky_mat.ground_horizon_color = Color(0.07, 0.055, 0.09)
-	sky_mat.ground_curve = 0.08
-	sky_mat.ground_energy_multiplier = 0.5
-	sky_mat.sun_angle_max = 25.0
-	sky_mat.sun_curve = 0.06
-	sky.sky_material = sky_mat
-	var env: Environment = Environment.new()
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.45
-	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.05
-	env.adjustment_enabled = true
-	env.adjustment_brightness = 1.0
-	env.adjustment_contrast = 1.06
-	env.adjustment_saturation = 1.1
-	env.glow_enabled = true
-	env.glow_intensity = 0.7
-	env.glow_strength = 1.15
-	env.glow_bloom = 0.12
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
-	env.glow_hdr_threshold = 1.0
-	env.glow_hdr_scale = 1.0
-	env.glow_hdr_luminance_cap = 12.0
-	env.fog_enabled = true
-	env.fog_light_color = Color(0.1, 0.09, 0.14)
-	env.fog_light_energy = 0.6
-	env.fog_sun_scatter = 0.0
-	env.fog_density = 0.012
-	env.fog_sky_affect = 0.35
-	env.fog_height = 1.5
-	env.fog_height_density = 0.02
-	env.fog_depth_curve = 1.0
-	env.fog_depth_begin = 18.0
-	env.fog_depth_end = 85.0
-	env.volumetric_fog_enabled = false
-	var world_env: WorldEnvironment = WorldEnvironment.new()
-	world_env.environment = env
-	add_child(world_env)
+	var sky_material: ProceduralSkyMaterial = ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color(0.015, 0.025, 0.08)
+	sky_material.sky_horizon_color = Color(0.12, 0.08, 0.13)
+	sky_material.ground_bottom_color = Color(0.01, 0.01, 0.02)
+	sky_material.ground_horizon_color = Color(0.06, 0.05, 0.08)
+	sky.sky_material = sky_material
+	var environment: Environment = Environment.new()
+	environment.background_mode = Environment.BG_SKY
+	environment.sky = sky
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	environment.ambient_light_energy = 0.45
+	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
+	environment.glow_enabled = true
+	environment.glow_intensity = 0.65
+	var world: WorldEnvironment = WorldEnvironment.new()
+	world.environment = environment
+	add_child(world)
 	var moon: DirectionalLight3D = DirectionalLight3D.new()
-	moon.light_color = Color(0.55, 0.65, 0.9)
+	moon.rotation_degrees = Vector3(-50.0, -25.0, 0.0)
+	moon.light_color = Color(0.56, 0.66, 0.95)
 	moon.light_energy = 0.35
 	moon.shadow_enabled = true
-	moon.rotation_degrees = Vector3(-52.0, -30.0, 0.0)
 	add_child(moon)
 
 
-# ---------------------------------------------------------------------------
-# Улица: асфальт, разметка, бордюры, тротуары
-# ---------------------------------------------------------------------------
 func _build_street() -> void:
-	var asphalt: StandardMaterial3D = _mat(Color(0.055, 0.055, 0.06), 0.95)
-	var sidewalk_mat: StandardMaterial3D = _mat(Color(0.16, 0.16, 0.17), 0.9)
-	var curb_mat: StandardMaterial3D = _mat(Color(0.22, 0.22, 0.23), 0.85)
-	var paint_mat: StandardMaterial3D = _mat(Color(0.75, 0.7, 0.25), 0.8)
-	var white_paint: StandardMaterial3D = _mat(Color(0.8, 0.8, 0.82), 0.8)
-	var ground_mat: StandardMaterial3D = _mat(Color(0.03, 0.03, 0.035), 1.0)
-	_box(self, Vector3(ROAD_LENGTH + 40.0, 0.2, 60.0),
-			Vector3(0.0, -0.11, 0.0), ground_mat)
-	# Двухполосный асфальт.
-	_box(self, Vector3(ROAD_LENGTH, 0.1, ROAD_WIDTH),
-			Vector3(0.0, 0.0, 0.0), asphalt)
-	# Тротуары с обеих сторон.
-	var walk_z: float = ROAD_WIDTH * 0.5 + SIDEWALK_WIDTH * 0.5
-	_box(self, Vector3(ROAD_LENGTH, SIDEWALK_HEIGHT, SIDEWALK_WIDTH),
-			Vector3(0.0, SIDEWALK_HEIGHT * 0.5, walk_z), sidewalk_mat)
-	_box(self, Vector3(ROAD_LENGTH, SIDEWALK_HEIGHT, SIDEWALK_WIDTH),
-			Vector3(0.0, SIDEWALK_HEIGHT * 0.5, -walk_z), sidewalk_mat)
-	# Бордюры.
-	var curb_z: float = ROAD_WIDTH * 0.5 + 0.125
-	_box(self, Vector3(ROAD_LENGTH, CURB_HEIGHT, 0.25),
-			Vector3(0.0, CURB_HEIGHT * 0.5, curb_z), curb_mat)
-	_box(self, Vector3(ROAD_LENGTH, CURB_HEIGHT, 0.25),
-			Vector3(0.0, CURB_HEIGHT * 0.5, -curb_z), curb_mat)
-	# Краевые линии разметки.
-	_box(self, Vector3(ROAD_LENGTH, 0.02, 0.12),
-			Vector3(0.0, 0.06, ROAD_WIDTH * 0.5 - 0.35), white_paint)
-	_box(self, Vector3(ROAD_LENGTH, 0.02, 0.12),
-			Vector3(0.0, 0.06, -(ROAD_WIDTH * 0.5 - 0.35)), white_paint)
-	# Центральная прерывистая жёлтая разметка.
-	var dash_count: int = 22
-	var dash_step: float = (ROAD_LENGTH - 4.0) / float(dash_count - 1)
-	for i in range(dash_count):
-		var x: float = -ROAD_LENGTH * 0.5 + 2.0 + float(i) * dash_step
-		_box(self, Vector3(2.2, 0.02, 0.14), Vector3(x, 0.06, 0.0), paint_mat)
+	helper_box(
+		self,
+		Vector3(130.0, 0.2, 60.0),
+		Vector3(0.0, -0.16, 0.0),
+		helper_mat(Color(0.025, 0.027, 0.035))
+	)
+	helper_box(
+		self, Vector3(ROAD_LENGTH, 0.1, 8.0), Vector3.ZERO, helper_mat(Color(0.075, 0.078, 0.085))
+	)
+	for side: float in [-1.0, 1.0]:
+		var sidewalk_z: float = side * 6.0
+		helper_box(
+			self,
+			Vector3(ROAD_LENGTH, 0.18, 4.0),
+			Vector3(0.0, 0.03, sidewalk_z),
+			helper_mat(Color(0.17, 0.17, 0.18))
+		)
+		helper_box(
+			self,
+			Vector3(ROAD_LENGTH, 0.25, 0.25),
+			Vector3(0.0, 0.04, side * 4.125),
+			helper_mat(Color(0.32, 0.31, 0.28))
+		)
+		helper_box(
+			self,
+			Vector3(ROAD_LENGTH, 0.025, 0.12),
+			Vector3(0.0, 0.065, side * 3.55),
+			helper_mat(Color(0.8, 0.78, 0.65))
+		)
+	for i: int in range(22):
+		var x: float = -43.0 + float(i) * 4.1
+		helper_box(
+			self,
+			Vector3(2.0, 0.025, 0.14),
+			Vector3(x, 0.065, 0.0),
+			helper_mat(Color(0.9, 0.72, 0.18))
+		)
 
 
-# ---------------------------------------------------------------------------
-# Здания: CSGCombiner3D с вырезами окон и дверей (SUBTRACTION)
-# ---------------------------------------------------------------------------
 func _build_buildings() -> void:
-	# Северная сторона (за спинами группы).
-	_make_building(Vector3(-14.0, 0.0, -11.0), Vector3(16.0, 9.0, 6.0),
-			Color(0.23, 0.19, 0.17), true, false)
-	_make_building(Vector3(4.0, 0.0, -11.0), Vector3(16.0, 12.0, 6.0),
-			Color(0.2, 0.17, 0.15), false, true)
-	_make_building(Vector3(20.0, 0.0, -11.0), Vector3(12.0, 7.0, 6.0),
-			Color(0.18, 0.18, 0.22), false, false)
-	_make_building(Vector3(-30.0, 0.0, -11.0), Vector3(12.0, 10.0, 6.0),
-			Color(0.16, 0.17, 0.2), false, false)
-	# Южная сторона.
-	_make_building(Vector3(-18.0, 0.0, 11.0), Vector3(18.0, 11.0, 6.0),
-			Color(0.19, 0.17, 0.15), true, false)
-	_make_building(Vector3(2.0, 0.0, 11.0), Vector3(16.0, 8.0, 6.0),
-			Color(0.17, 0.18, 0.21), true, false)
-	_make_building(Vector3(22.0, 0.0, 11.0), Vector3(14.0, 13.0, 6.0),
-			Color(0.21, 0.18, 0.16), false, false)
-	_make_building(Vector3(-34.0, 0.0, 11.0), Vector3(12.0, 9.0, 6.0),
-			Color(0.15, 0.16, 0.19), false, false)
+	for side: float in [-1.0, 1.0]:
+		for i: int in range(6):
+			var x: float = -38.0 + float(i) * 15.0
+			var center: Vector3 = Vector3(x, 0.0, side * 13.0)
+			var size: Vector3 = Vector3(13.5, 9.0 + float(i % 3) * 2.0, 9.0)
+			var combiner: CSGCombiner3D = CSGCombiner3D.new()
+			combiner.position = Vector3(center.x, size.y * 0.5, center.z)
+			add_child(combiner)
+			helper_box(
+				combiner,
+				size,
+				Vector3.ZERO,
+				helper_mat(Color(0.15 + float(i % 2) * 0.04, 0.15, 0.18))
+			)
+			for col: int in range(3):
+				for row: int in range(2):
+					var cut: CSGBox3D = helper_box(
+						combiner,
+						Vector3(1.8, 1.7, 9.4),
+						Vector3(-4.0 + float(col) * 4.0, 2.0 + float(row) * 3.2, 0.0),
+						helper_mat(Color.BLACK)
+					)
+					cut.operation = CSGShape3D.OPERATION_SUBTRACTION
+					var window_z: float = -side * 4.45
+					var window: MeshInstance3D = helper_box_mesh(
+						combiner,
+						Vector3(1.65, 1.55, 0.05),
+						Vector3(-4.0 + float(col) * 4.0, 2.0 + float(row) * 3.2, window_z),
+						helper_emissive_mat(Color(1.0, 0.63, 0.3), 1.0)
+					)
+					window.rotation_degrees.y = 0.0 if side < 0.0 else 180.0
 
 
-func _make_building(center: Vector3, size: Vector3, color: Color,
-		with_door: bool, skip_ground_floor: bool) -> void:
-	var combiner: CSGCombiner3D = CSGCombiner3D.new()
-	combiner.position = center + Vector3(0.0, size.y * 0.5, 0.0)
-	add_child(combiner)
-	var wall_mat: StandardMaterial3D = _mat(color, 0.92)
-	_box(combiner, size, Vector3.ZERO, wall_mat)
-	# Направление фасада к улице: северные здания смотрят в +Z, южные - в -Z.
-	var facing: float = 1.0 if center.z < 0.0 else -1.0
-	var cols: int = int(size.x / 3.0)
-	var rows: int = int(size.y / 2.6)
-	for cx in range(cols):
-		for ry in range(rows):
-			if skip_ground_floor and ry == 0:
-				continue
-			var wx: float = -size.x * 0.5 + (float(cx) + 0.5) * (size.x / float(cols))
-			var wy: float = -size.y * 0.5 + 1.6 + float(ry) * 2.4
-			if wy > size.y * 0.5 - 0.8:
-				continue
-			if with_door and ry == 0 and absf(wx) < 1.2:
-				continue
-			# Вырез окна: пробивает фасад, но оставляет заднюю стенку ниши.
-			var cut_size: Vector3 = Vector3(1.4, 1.5, size.z - 0.3)
-			var cut_pos: Vector3 = Vector3(wx, wy, facing * 0.3)
-			_box(combiner, cut_size, cut_pos, wall_mat,
-					CSGShape3D.OPERATION_SUBTRACTION)
-			# Светящаяся (или тёмная) вставка в глубине ниши.
-			var win_mat: StandardMaterial3D
-			if _rng.randf() < 0.45:
-				var warm: bool = _rng.randf() < 0.7
-				var glow_color: Color = Color(1.0, 0.75, 0.4) if warm \
-						else Color(0.6, 0.75, 1.0)
-				win_mat = _emissive_mat(glow_color, 1.6)
-			else:
-				win_mat = _mat(Color(0.03, 0.04, 0.07), 0.4, 0.6)
-			var inset_pos: Vector3 = Vector3(
-					wx, wy, -facing * (size.z * 0.5 - 0.5))
-			var inset: MeshInstance3D = _quad(
-					combiner, Vector2(1.3, 1.4), inset_pos, win_mat)
-			inset.rotation.y = 0.0 if facing > 0.0 else PI
-	if with_door:
-		# Вырез дверного проёма и светящаяся вставка за ним.
-		var door_cut: Vector3 = Vector3(1.6, 2.6, size.z - 0.2)
-		var door_pos: Vector3 = Vector3(
-				0.0, -size.y * 0.5 + 1.3, facing * 0.2)
-		_box(combiner, door_cut, door_pos, wall_mat,
-				CSGShape3D.OPERATION_SUBTRACTION)
-		var door_inset_pos: Vector3 = Vector3(
-				0.0, -size.y * 0.5 + 1.25, -facing * (size.z * 0.5 - 0.35))
-		var door_quad: MeshInstance3D = _quad(combiner, Vector2(1.5, 2.5),
-				door_inset_pos, _emissive_mat(Color(0.9, 0.6, 0.25), 0.8))
-		door_quad.rotation.y = 0.0 if facing > 0.0 else PI
+func _build_lamps() -> void:
+	for x: float in [-12.0, 0.0, 12.0]:
+		var root: Node3D = Node3D.new()
+		root.position = Vector3(x, 0.1, 5.3)
+		add_child(root)
+		helper_cylinder(
+			root, 0.11, 5.2, Vector3(0.0, 2.6, 0.0), helper_mat(Color(0.08, 0.08, 0.09))
+		)
+		helper_box(
+			root,
+			Vector3(0.16, 0.1, 1.35),
+			Vector3(0.0, 5.1, -0.6),
+			helper_mat(Color(0.08, 0.08, 0.09))
+		)
+		helper_sphere(
+			root, 0.12, Vector3(0.0, 5.0, -1.15), helper_emissive_mat(Color(1.0, 0.58, 0.25), 2.0)
+		)
+		var light: OmniLight3D = OmniLight3D.new()
+		light.position = Vector3(0.0, 4.9, -1.1)
+		light.light_color = Color(1.0, 0.58, 0.28)
+		light.light_energy = 2.0
+		light.omni_range = 14.0
+		light.shadow_enabled = true
+		root.add_child(light)
 
 
-# ---------------------------------------------------------------------------
-# Уличные фонари с тёплым оранжевым светом
-# ---------------------------------------------------------------------------
-func _build_street_lamps() -> void:
-	var lamp_xs: Array[float] = [-12.0, 0.0, 12.0]
-	for x in lamp_xs:
-		_make_lamp(Vector3(x, SIDEWALK_HEIGHT, 5.2))
-
-
-func _make_lamp(pos: Vector3) -> void:
-	var root: Node3D = Node3D.new()
-	root.position = pos
-	add_child(root)
-	var metal: StandardMaterial3D = _mat(Color(0.08, 0.08, 0.09), 0.6, 0.7)
-	_cylinder(root, 0.16, 0.5, Vector3(0.0, 0.25, 0.0), metal)
-	_cylinder(root, 0.07, 5.2, Vector3(0.0, 2.6, 0.0), metal)
-	_box(root, Vector3(0.08, 0.08, 1.6), Vector3(0.0, 5.1, -0.75), metal)
-	_box(root, Vector3(0.34, 0.12, 0.5), Vector3(0.0, 5.05, -1.5), metal)
-	_sphere(root, 0.11, Vector3(0.0, 4.95, -1.5),
-			_emissive_mat(Color(1.0, 0.62, 0.28), 3.0))
-	var omni: OmniLight3D = OmniLight3D.new()
-	omni.light_color = Color(1.0, 0.58, 0.24)
-	omni.light_energy = 2.2
-	omni.omni_range = 14.0
-	omni.omni_attenuation = 1.2
-	omni.position = Vector3(0.0, 4.9, -1.5)
-	root.add_child(omni)
-	# Мягкое пятно света на земле под фонарём.
-	var pool_mat: StandardMaterial3D = StandardMaterial3D.new()
-	pool_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	pool_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	pool_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	pool_mat.albedo_texture = _light_pool_texture
-	pool_mat.albedo_color = Color(1.0, 0.6, 0.25, 0.35)
-	var pool_mesh: PlaneMesh = PlaneMesh.new()
-	pool_mesh.orientation = PlaneMesh.FACE_Y
-	pool_mesh.size = Vector2(7.0, 7.0)
-	var pool: MeshInstance3D = MeshInstance3D.new()
-	pool.mesh = pool_mesh
-	pool.material_override = pool_mat
-	pool.position = Vector3(0.0, 0.09, -1.5)
-	root.add_child(pool)
-
-
-# ---------------------------------------------------------------------------
-# Упавший мотоцикл и пострадавший в стадии ДТП
-# ---------------------------------------------------------------------------
 func _build_motorcycle() -> void:
 	var bike: Node3D = Node3D.new()
 	bike.position = Vector3(2.0, 0.05, -3.1)
-	bike.rotation.y = deg_to_rad(-25.0)
+	bike.rotation_degrees.y = -25.0
 	add_child(bike)
-	var frame_mat: StandardMaterial3D = _mat(Color(0.55, 0.08, 0.08), 0.35, 0.6)
-	var dark_mat: StandardMaterial3D = _mat(Color(0.05, 0.05, 0.06), 0.5, 0.4)
-	var chrome_mat: StandardMaterial3D = _mat(Color(0.7, 0.72, 0.75), 0.25, 0.9)
-	var tire_mat: StandardMaterial3D = _mat(Color(0.02, 0.02, 0.02), 0.95)
-	# Колёса лежат плашмя: мотоцикл упал на бок.
-	_cylinder(bike, 0.33, 0.12, Vector3(-0.75, 0.06, 0.0), tire_mat)
-	_cylinder(bike, 0.33, 0.12, Vector3(0.75, 0.06, 0.0), tire_mat)
-	_cylinder(bike, 0.13, 0.14, Vector3(-0.75, 0.06, 0.0), chrome_mat)
-	_cylinder(bike, 0.13, 0.14, Vector3(0.75, 0.06, 0.0), chrome_mat)
-	# Рама, бак, сиденье, двигатель.
-	_box(bike, Vector3(1.15, 0.14, 0.2), Vector3(0.0, 0.16, 0.0), frame_mat)
-	_box(bike, Vector3(0.45, 0.16, 0.3), Vector3(0.18, 0.24, 0.0), frame_mat)
-	_box(bike, Vector3(0.5, 0.08, 0.26), Vector3(-0.38, 0.22, 0.0), dark_mat)
-	_box(bike, Vector3(0.35, 0.2, 0.26), Vector3(0.05, 0.14, 0.0), dark_mat)
-	# Вилка и руль.
-	var fork: CSGCylinder3D = _cylinder(
-			bike, 0.035, 0.6, Vector3(0.7, 0.2, 0.0), chrome_mat)
-	fork.rotation_degrees.z = 70.0
-	var bar: CSGCylinder3D = _cylinder(
-			bike, 0.03, 0.55, Vector3(0.62, 0.3, 0.0), chrome_mat)
-	bar.rotation_degrees.x = 90.0
-	# Выхлопная труба и фара.
-	var exhaust: CSGCylinder3D = _cylinder(
-			bike, 0.06, 0.85, Vector3(-0.05, 0.1, 0.16), chrome_mat)
-	exhaust.rotation_degrees.z = 90.0
-	_sphere(bike, 0.09, Vector3(0.55, 0.28, 0.0),
-			_emissive_mat(Color(0.9, 0.85, 0.6), 0.6))
-	# Масляное пятно под мотоциклом и упавший шлем.
-	_cylinder(self, 0.5, 0.01, Vector3(2.0, 0.055, -3.1),
-			_mat(Color(0.01, 0.01, 0.01), 0.3))
-	var helmet: CSGSphere3D = _sphere(self, 0.16, Vector3(2.7, 0.18, -3.6),
-			_mat(Color(0.1, 0.1, 0.12), 0.3, 0.5))
-	helmet.scale = Vector3(1.0, 0.8, 1.0)
+	var black: StandardMaterial3D = helper_mat(Color(0.025, 0.025, 0.03))
+	var red: StandardMaterial3D = helper_mat(Color(0.55, 0.05, 0.06), 0.35)
+	for wheel_x: float in [-0.72, 0.72]:
+		var wheel: CSGCylinder3D = helper_cylinder(
+			bike, 0.32, 0.12, Vector3(wheel_x, 0.08, 0.0), black
+		)
+		wheel.rotation_degrees.x = 90.0
+		helper_cylinder(
+			bike, 0.09, 0.16, Vector3(wheel_x, 0.08, 0.0), helper_mat(Color(0.65, 0.67, 0.7))
+		)
+		helper_box(bike, Vector3(1.0, 0.13, 0.17), Vector3.ZERO, red)
+		helper_box(bike, Vector3(0.38, 0.18, 0.28), Vector3(0.1, 0.18, 0.0), red)
+		helper_box(bike, Vector3(0.42, 0.08, 0.24), Vector3(-0.35, 0.23, 0.0), black)
+	var victim: CharacterRig = _make_character(
+		"Пострадавший",
+		Vector3(2.9, 0.12, -2.5),
+		Color(0.66, 0.47, 0.34),
+		Color(0.25, 0.27, 0.3),
+		Color(0.15, 0.16, 0.18),
+		false,
+		false,
+		Color.BLACK
+	)
+	victim.rotation_degrees = Vector3(0.0, -30.0, 90.0)
+	node_victim = victim
+	helper_cylinder(
+		self, 0.42, 0.015, Vector3(2.8, 0.05, -2.5), helper_mat(Color(0.12, 0.015, 0.02))
+	)
+	var bike_marker: Node3D = Node3D.new()
+	bike_marker.position = Vector3(2.2, 0.25, -3.0)
+	add_child(bike_marker)
+	node_evidence.append(bike_marker)
+	node_evidence_titles.append("Улика #1")
+	(
+		node_evidence_texts
+		. append(
+			"Улика #1: Вызов /callw (полиция и медики) оформлен до приезда Luka Stryker. Помех отыгрышу нет."
+		)
+	)
 
 
-# ---------------------------------------------------------------------------
-# Персонажи Акта 1: компания, Luka Stryker, пострадавший
-# ---------------------------------------------------------------------------
 func _build_characters() -> void:
-	_johnny = _make_character("Johnny Caldwell",
-			Vector3(-1.6, SIDEWALK_HEIGHT, GROUP_Z),
-			Color(0.85, 0.6, 0.45), Color(0.15, 0.35, 0.75),
-			Color(0.1, 0.1, 0.12), Color(0.85, 0.2, 0.2),
-			true, false, Color.BLACK, PI)
-	_butch = _make_character("Butch Callaghan",
-			Vector3(0.4, SIDEWALK_HEIGHT, GROUP_Z - 0.3),
-			Color(0.75, 0.5, 0.35), Color(0.2, 0.55, 0.25),
-			Color(0.25, 0.2, 0.15), Color(0.1, 0.1, 0.1),
-			true, false, Color.BLACK, PI)
-	_steve = _make_character("Steve Bins",
-			Vector3(2.4, SIDEWALK_HEIGHT, GROUP_Z),
-			Color(0.6, 0.4, 0.3), Color(0.7, 0.7, 0.72),
-			Color(0.3, 0.3, 0.35), Color(0.2, 0.4, 0.8),
-			true, false, Color.BLACK, PI)
-	_fletcher = _make_character("Fletcher Cormier",
-			Vector3(0.6, SIDEWALK_HEIGHT, GROUP_Z + 0.9),
-			Color(0.9, 0.75, 0.6), Color(0.55, 0.2, 0.5),
-			Color(0.15, 0.15, 0.2), Color(0.9, 0.8, 0.2),
-			true, false, Color.BLACK, PI)
-	# Luka Stryker стартует в 14 метрах по тротуару (прибыл после звонка).
-	_luka = _make_character("Luka Stryker",
-			Vector3(LUKA_START_X, SIDEWALK_HEIGHT, GROUP_Z),
-			Color(0.8, 0.55, 0.4), Color(0.85, 0.5, 0.1),
-			Color(0.12, 0.12, 0.14), Color(0.1, 0.1, 0.1),
-			true, false, Color.BLACK, PI * 0.5)
-	_luka.walk_target = Vector3(LUKA_END_X, SIDEWALK_HEIGHT, GROUP_Z - 0.2)
-	_luka.walk_facing_yaw = PI * 0.5
-	_luka.rotation.y = _luka.walk_facing_yaw
-	# Телефон в руке Johnny Caldwell и подпись радиоэфира над ним.
-	_box(_johnny.right_arm, Vector3(0.09, 0.16, 0.03),
-			Vector3(0.0, -0.72, -0.05), _mat(Color(0.05, 0.05, 0.07), 0.4, 0.5))
-	_radio_label = _make_label(_johnny, "", 44, Color(0.5, 1.0, 0.6),
-			Vector3(0.45, 1.7, -0.3), 1000.0)
-	_radio_label.visible = false
-	# Пострадавший лежит на боку возле мотоцикла (стадия после наезда).
-	_erling = _make_character("Erling Aasgaard",
-			Vector3(2.9, 0.22, -2.5),
-			Color(0.7, 0.5, 0.35), Color(0.3, 0.3, 0.32),
-			Color(0.2, 0.2, 0.22), Color(0.6, 0.1, 0.1),
-			true, false, Color.BLACK, -35.0)
-	_erling.rotation_degrees = Vector3(0.0, -35.0, 90.0)
-	var inv_basis: Basis = _erling.transform.basis.inverse()
-	_erling.name_label.position = inv_basis * Vector3(0.0, 0.55, 0.0)
-	_erling.chat_label.position = inv_basis * Vector3(0.0, 0.95, 0.0)
-	_erling.chat_base_pos = _erling.chat_label.position
-	# Тёмное пятно под пострадавшим.
-	_cylinder(self, 0.45, 0.01, Vector3(2.9, 0.055, -2.5),
-			_mat(Color(0.25, 0.02, 0.02), 0.4))
-	# Системная отметка и статус IC-диалога над компанией.
-	_system_label = _make_label(self, "", 40, Color(0.4, 1.0, 0.5),
-			Vector3(0.0, 5.6, GROUP_Z), 900.0)
-	_system_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	_system_label.visible = false
-	_ic_label = _make_label(self, "", 36, Color(0.5, 0.9, 1.0),
-			Vector3(0.0, 4.95, GROUP_Z), 950.0)
-	_ic_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	_ic_label.visible = false
-	# Надпись в воздухе над улицей о передаче дела в ФБР.
-	_air_label = _make_label(self, "", 80, Color(1.0, 0.6, 0.2),
-			Vector3(0.0, 10.0, -8.0), 2200.0)
-	_air_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	_air_label.visible = false
-	_air_label.modulate.a = 0.0
-
-
-func _make_character(char_name: String, pos: Vector3, skin: Color,
-		shirt: Color, pants: Color, cap: Color, wear_cap: bool,
-		with_tie: bool, tie_color: Color, yaw: float) -> CharacterRig:
-	var rig: CharacterRig = CharacterRig.new()
-	rig.display_name = char_name
-	rig.position = pos
-	rig.home_position = pos
-	rig.rotation.y = yaw
-	add_child(rig)
-	var skin_mat: StandardMaterial3D = _mat(skin, 0.7)
-	var shirt_mat: StandardMaterial3D = _mat(shirt, 0.85)
-	var pants_mat: StandardMaterial3D = _mat(pants, 0.9)
-	var cap_mat: StandardMaterial3D = _mat(cap, 0.8)
-	rig.body_root = Node3D.new()
-	rig.add_child(rig.body_root)
-	# Ноги на пивотах бёдер (для анимации ходьбы).
-	rig.left_leg = _limb(rig.body_root, Vector3(-0.11, 0.95, 0.0),
-			0.09, 0.95, pants_mat)
-	rig.right_leg = _limb(rig.body_root, Vector3(0.11, 0.95, 0.0),
-			0.09, 0.95, pants_mat)
-	# Торс, руки на пивотах плеч, голова.
-	_capsule(rig.body_root, 0.17, 0.8, Vector3(0.0, 1.32, 0.0), shirt_mat)
-	rig.left_arm = _limb(rig.body_root, Vector3(-0.26, 1.6, 0.0),
-			0.06, 0.72, shirt_mat)
-	rig.right_arm = _limb(rig.body_root, Vector3(0.26, 1.6, 0.0),
-			0.06, 0.72, shirt_mat)
-	_sphere(rig.body_root, 0.14, Vector3(0.0, 1.9, 0.0), skin_mat)
-	if wear_cap:
-		var cap_top: CSGSphere3D = _sphere(
-				rig.body_root, 0.15, Vector3(0.0, 1.97, 0.01), cap_mat)
-		cap_top.scale = Vector3(1.0, 0.55, 1.0)
-		_box(rig.body_root, Vector3(0.17, 0.03, 0.13),
-				Vector3(0.0, 1.95, -0.15), cap_mat)
-	if with_tie:
-		_box(rig.body_root, Vector3(0.07, 0.3, 0.03),
-				Vector3(0.0, 1.42, -0.155), _mat(tie_color, 0.6))
-	# Имя над головой и отдельная подпись для реплики чата.
-	rig.name_label = _make_label(rig, char_name, 56, Color.WHITE,
-			Vector3(0.0, 2.35, 0.0), 700.0)
-	rig.chat_label = _make_label(rig, "", 52, Color.WHITE,
-			Vector3(0.0, 3.0, 0.0), 1000.0)
-	rig.chat_label.visible = false
-	rig.chat_base_pos = rig.chat_label.position
-	return rig
-
-
-# ---------------------------------------------------------------------------
-# Сфера слышимости SAMP (радиус 15 м) вокруг группы
-# ---------------------------------------------------------------------------
-func _build_sound_sphere() -> void:
+	node_johnny = _make_character(
+		"Johnny Caldwell",
+		Vector3(-1.6, 0.12, GROUP_Z),
+		Color(0.78, 0.53, 0.4),
+		Color(0.12, 0.3, 0.68),
+		Color(0.1, 0.1, 0.12),
+		true,
+		false,
+		Color.BLACK
+	)
+	node_butch = _make_character(
+		"Butch Callaghan",
+		Vector3(0.4, 0.12, GROUP_Z - 0.4),
+		Color(0.72, 0.48, 0.34),
+		Color(0.2, 0.48, 0.22),
+		Color(0.22, 0.2, 0.15),
+		true,
+		false,
+		Color.BLACK
+	)
+	node_steve = _make_character(
+		"Steve Bins",
+		Vector3(2.35, 0.12, GROUP_Z),
+		Color(0.58, 0.38, 0.29),
+		Color(0.68, 0.68, 0.7),
+		Color(0.25, 0.27, 0.3),
+		true,
+		false,
+		Color.BLACK
+	)
+	node_fletcher = _make_character(
+		"Fletcher Cormier",
+		Vector3(0.7, 0.12, GROUP_Z + 1.0),
+		Color(0.88, 0.72, 0.58),
+		Color(0.5, 0.18, 0.43),
+		Color(0.16, 0.16, 0.2),
+		true,
+		false,
+		Color.BLACK
+	)
+	node_luka = _make_character(
+		"Luka Stryker",
+		Vector3(14.0, 0.12, GROUP_Z),
+		Color(0.8, 0.54, 0.4),
+		Color(0.82, 0.43, 0.1),
+		Color(0.1, 0.1, 0.12),
+		true,
+		false,
+		Color.BLACK
+	)
+	node_luka.walk_target = Vector3(-0.6, 0.12, GROUP_Z - 0.2)
+	var phone: MeshInstance3D = helper_box_mesh(
+		node_johnny.node_right_arm,
+		Vector3(0.09, 0.16, 0.04),
+		Vector3(0.0, -0.62, -0.08),
+		helper_mat(Color(0.025, 0.025, 0.03))
+	)
+	phone.name = "Phone"
+	var radio: Node3D = Node3D.new()
+	radio.position = Vector3(-3.8, 0.18, -5.7)
+	add_child(radio)
+	helper_box(radio, Vector3(0.8, 0.35, 0.28), Vector3.ZERO, helper_mat(Color(0.07, 0.075, 0.08)))
+	helper_cylinder(
+		radio, 0.11, 0.04, Vector3(-0.2, 0.0, -0.16), helper_mat(Color(0.32, 0.33, 0.35))
+	)
+	helper_cylinder(
+		radio, 0.11, 0.04, Vector3(0.2, 0.0, -0.16), helper_mat(Color(0.32, 0.33, 0.35))
+	)
+	helper_label3d(
+		radio,
+		"FM 104.8 - IDA KOCH LIVE | Лучше звоните Солу",
+		12,
+		Color(1.0, 0.85, 0.36),
+		Vector3(0.0, 0.24, -0.16),
+		500.0
+	)
+	_register_evidence(
+		radio,
+		"Пасхалка #1",
+		"Улика #2 (Радио): Прямой эфир с Ida Koch. Естественная реакция уличной компании в сеттинге США."
+	)
+	node_radio_label = helper_label3d(
+		node_johnny, "", 38, Color(0.5, 1.0, 0.62), Vector3(0.4, 1.8, 0.0), 900.0
+	)
+	node_radio_label.visible = false
+	node_system_label = helper_label3d(
+		self, "", 38, Color(0.4, 1.0, 0.5), Vector3(0.0, 5.6, GROUP_Z), 1000.0
+	)
+	node_system_label.visible = false
+	node_ic_label = helper_label3d(
+		self, "", 34, Color(0.5, 0.9, 1.0), Vector3(0.0, 4.7, GROUP_Z), 1100.0
+	)
+	node_ic_label.visible = false
+	node_air_label = helper_label3d(
+		self, "", 64, Color(1.0, 0.62, 0.25), Vector3(0.0, 9.0, -8.0), 1800.0
+	)
+	node_air_label.visible = false
 	var sphere_mesh: SphereMesh = SphereMesh.new()
 	sphere_mesh.radius = SAMP_RADIUS
 	sphere_mesh.height = SAMP_RADIUS * 2.0
 	sphere_mesh.radial_segments = 48
 	sphere_mesh.rings = 24
-	var sphere_mat: StandardMaterial3D = StandardMaterial3D.new()
-	sphere_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sphere_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	sphere_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	sphere_mat.albedo_color = Color(0.2, 0.5, 1.0, 0.07)
-	sphere_mat.emission_enabled = true
-	sphere_mat.emission = Color(0.2, 0.5, 1.0)
-	sphere_mat.emission_energy_multiplier = 0.35
-	_sphere = MeshInstance3D.new()
-	_sphere.mesh = sphere_mesh
-	_sphere.material_override = sphere_mat
-	_sphere.position = Vector3(0.0, 1.5, GROUP_Z)
-	add_child(_sphere)
-	_sphere_label = _make_label(self,
-			"SAMP — радиус слышимости: 15 м", 60, Color(0.4, 0.7, 1.0),
-			Vector3(0.0, SAMP_RADIUS + 1.7, GROUP_Z), 1200.0)
-	_sphere_label.no_depth_test = true
+	var sphere_material: StandardMaterial3D = helper_mat(Color(0.18, 0.45, 1.0, 0.08))
+	sphere_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sphere_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sphere_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	node_samp_sphere = MeshInstance3D.new()
+	node_samp_sphere.mesh = sphere_mesh
+	node_samp_sphere.material_override = sphere_material
+	node_samp_sphere.position = Vector3(0.0, 1.4, GROUP_Z)
+	add_child(node_samp_sphere)
 
 
-# ---------------------------------------------------------------------------
-# Красная линия прямой видимости (Raycast): Лука не смотрит на ДТП
-# ---------------------------------------------------------------------------
-func _build_los_line() -> void:
-	var line_mat: StandardMaterial3D = StandardMaterial3D.new()
-	line_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	line_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	line_mat.albedo_color = Color(1.0, 0.15, 0.15, 0.9)
-	line_mat.emission_enabled = true
-	line_mat.emission = Color(1.0, 0.1, 0.1)
-	line_mat.emission_energy_multiplier = 2.0
-	_los_box = BoxMesh.new()
-	_los_box.size = Vector3(0.05, 0.05, 1.0)
-	_los_box.material = line_mat
-	_los_mesh = MeshInstance3D.new()
-	_los_mesh.mesh = _los_box
-	add_child(_los_mesh)
-	_los_label = _make_label(self,
-			"Raycast: Лука НЕ смотрит в сторону ДТП", 40,
-			Color(1.0, 0.3, 0.3), Vector3.ZERO, 1100.0)
-	_los_label.no_depth_test = true
+func _make_character(
+	char_name: String,
+	pos: Vector3,
+	skin: Color,
+	shirt: Color,
+	pants: Color,
+	wear_cap: bool,
+	with_tie: bool,
+	tie_color: Color
+) -> CharacterRig:
+	var rig: CharacterRig = CharacterRig.new()
+	rig.display_name = char_name
+	rig.position = pos
+	rig.home_position = pos
+	add_child(rig)
+	rig.node_body = Node3D.new()
+	rig.add_child(rig.node_body)
+	var pants_material: StandardMaterial3D = helper_mat(pants)
+	var shirt_material: StandardMaterial3D = helper_mat(shirt)
+	rig.node_left_leg = helper_limb(
+		rig.node_body, Vector3(-0.11, 0.95, 0.0), 0.09, 0.95, pants_material
+	)
+	rig.node_right_leg = helper_limb(
+		rig.node_body, Vector3(0.11, 0.95, 0.0), 0.09, 0.95, pants_material
+	)
+	helper_capsule(rig.node_body, 0.17, 0.8, Vector3(0.0, 1.32, 0.0), shirt_material)
+	rig.node_left_arm = helper_limb(
+		rig.node_body, Vector3(-0.26, 1.6, 0.0), 0.06, 0.72, shirt_material
+	)
+	rig.node_right_arm = helper_limb(
+		rig.node_body, Vector3(0.26, 1.6, 0.0), 0.06, 0.72, shirt_material
+	)
+	helper_sphere(rig.node_body, 0.14, Vector3(0.0, 1.9, 0.0), helper_mat(skin))
+	if wear_cap:
+		helper_sphere(rig.node_body, 0.15, Vector3(0.0, 1.97, 0.01), helper_mat(Color(0.04, 0.04, 0.05))).scale = Vector3(
+			1.0, 0.55, 1.0
+		)
+	if with_tie:
+		helper_box(
+			rig.node_body,
+			Vector3(0.07, 0.3, 0.03),
+			Vector3(0.0, 1.42, -0.16),
+			helper_mat(tie_color)
+		)
+	rig.node_name_label = helper_label3d(
+		rig, char_name, 32, Color.WHITE, Vector3(0.0, 2.35, 0.0), 500.0
+	)
+	rig.node_chat_label = helper_label3d(rig, "", 42, Color.WHITE, Vector3(0.0, 3.0, 0.0), 900.0)
+	rig.node_chat_label.visible = false
+	return rig
 
 
-func _update_los_line() -> void:
-	var from_pos: Vector3 = _luka.to_global(Vector3(0.0, 1.85, 0.0))
-	var to_pos: Vector3 = _erling.to_global(Vector3(0.0, 1.9, 0.0))
-	var delta: Vector3 = to_pos - from_pos
-	var dist: float = delta.length()
-	if dist < 0.05:
-		return
-	var dir: Vector3 = delta / dist
-	var mid: Vector3 = (from_pos + to_pos) * 0.5
-	_los_box.size = Vector3(0.05, 0.05, dist)
-	var gt: Transform3D = _los_mesh.global_transform
-	gt.origin = mid
-	gt.basis = Basis.looking_at(dir)
-	_los_mesh.global_transform = gt
-	_los_label.position = mid + Vector3(0.0, 0.6, 0.0)
-
-
-# ---------------------------------------------------------------------------
-# АКТ 2: брифинг-зал отдела ФБР (X = 200)
-# ---------------------------------------------------------------------------
 func _build_fbi_room() -> void:
-	var carpet: StandardMaterial3D = _mat(Color(0.1, 0.1, 0.12), 1.0)
-	var wall_mat: StandardMaterial3D = _mat(Color(0.14, 0.14, 0.16), 0.95)
-	var ceiling_mat: StandardMaterial3D = _mat(Color(0.2, 0.2, 0.22), 0.95)
-	# Ковровое покрытие пола.
-	_box(self, Vector3(16.6, 0.2, 14.6),
-			Vector3(FBI_X, -0.1, 0.0), carpet)
-	# Стены (тёмно-серые).
-	_box(self, Vector3(16.6, 4.8, 0.3),
-			Vector3(FBI_X, 2.4, -7.0), wall_mat)
-	_box(self, Vector3(16.6, 4.8, 0.3),
-			Vector3(FBI_X, 2.4, 7.0), wall_mat)
-	_box(self, Vector3(0.3, 4.8, 14.6),
-			Vector3(FBI_X - 8.0, 2.4, 0.0), wall_mat)
-	_box(self, Vector3(0.3, 4.8, 14.6),
-			Vector3(FBI_X + 8.0, 2.4, 0.0), wall_mat)
-	# Потолок и светильники (холодный офисный белый свет).
-	_box(self, Vector3(16.6, 0.2, 14.6),
-			Vector3(FBI_X, 4.9, 0.0), ceiling_mat)
-	var fixture_mat: StandardMaterial3D = _emissive_mat(
-			Color(0.85, 0.92, 1.0), 2.2)
-	var light_xs: Array[float] = [FBI_X - 3.6, FBI_X + 3.6]
-	var light_zs: Array[float] = [-3.2, 3.2]
-	for lx in light_xs:
-		for lz in light_zs:
-			_box(self, Vector3(2.2, 0.08, 0.9),
-					Vector3(lx, 4.75, lz), fixture_mat)
-			var office_light: OmniLight3D = OmniLight3D.new()
-			office_light.light_color = Color(0.85, 0.92, 1.0)
-			office_light.light_energy = 1.6
-			office_light.omni_range = 13.0
-			office_light.omni_attenuation = 1.4
-			office_light.position = Vector3(lx, 4.4, lz)
-			office_light.shadow_enabled = true
-			add_child(office_light)
-	# Дверь на дальней стене.
-	var door_mat: StandardMaterial3D = _mat(Color(0.28, 0.2, 0.12), 0.8)
-	_box(self, Vector3(1.4, 2.6, 0.1),
-			Vector3(FBI_X + 5.5, 1.3, 6.8), door_mat)
-	# Длинный переговорный стол из тёмного дерева.
-	var wood: StandardMaterial3D = _mat(Color(0.16, 0.09, 0.05), 0.55)
-	_box(self, Vector3(2.0, 0.14, 6.4),
-			Vector3(FBI_X, 0.75, 0.0), wood)
-	_box(self, Vector3(0.4, 0.68, 1.6),
-			Vector3(FBI_X, 0.34, -2.0), wood)
-	_box(self, Vector3(0.4, 0.68, 1.6),
-			Vector3(FBI_X, 0.34, 2.0), wood)
-	# Стулья вокруг стола.
+	var wall: StandardMaterial3D = helper_mat(Color(0.12, 0.13, 0.15))
+	var carpet: StandardMaterial3D = helper_mat(Color(0.08, 0.085, 0.1))
+	helper_box(self, Vector3(17.0, 0.2, 15.0), Vector3(FBI_X, -0.1, 0.0), carpet)
+	for z: float in [-7.2, 7.2]:
+		helper_box(self, Vector3(17.0, 5.0, 0.3), Vector3(FBI_X, 2.5, z), wall)
+	for x: float in [FBI_X - 8.4, FBI_X + 8.4]:
+		helper_box(self, Vector3(0.3, 5.0, 14.4), Vector3(x, 2.5, 0.0), wall)
+	helper_box(
+		self,
+		Vector3(17.0, 0.2, 15.0),
+		Vector3(FBI_X, 5.0, 0.0),
+		helper_mat(Color(0.16, 0.17, 0.19))
+	)
+	for x: float in [FBI_X - 3.7, FBI_X, FBI_X + 3.7]:
+		for z: float in [-3.0, 3.0]:
+			var light: OmniLight3D = OmniLight3D.new()
+			light.position = Vector3(x, 4.5, z)
+			light.light_color = Color(0.82, 0.9, 1.0)
+			light.light_energy = 1.2
+			light.omni_range = 12.0
+			light.shadow_enabled = true
+			add_child(light)
+			helper_box(
+				self,
+				Vector3(2.3, 0.08, 0.8),
+				Vector3(x, 4.78, z),
+				helper_emissive_mat(Color(0.8, 0.9, 1.0), 1.8)
+			)
+	var wood: StandardMaterial3D = helper_mat(Color(0.17, 0.09, 0.05), 0.5)
+	helper_box(self, Vector3(2.0, 0.14, 6.5), Vector3(FBI_X, 0.78, 0.0), wood)
+	helper_box(self, Vector3(0.35, 0.7, 1.6), Vector3(FBI_X, 0.35, -2.0), wood)
+	helper_box(self, Vector3(0.35, 0.7, 1.6), Vector3(FBI_X, 0.35, 2.0), wood)
 	_build_fbi_characters()
 	_build_fbi_screen()
+	_build_fbi_evidence()
 	_build_safe()
-
-
-func _make_chair(pos: Vector3, back_side: float) -> void:
-	var chair_mat: StandardMaterial3D = _mat(Color(0.1, 0.1, 0.11), 0.8)
-	_box(self, Vector3(0.52, 0.06, 0.52),
-			Vector3(pos.x, 0.45, pos.z), chair_mat)
-	_box(self, Vector3(0.06, 0.6, 0.52),
-			Vector3(pos.x + back_side * 0.26, 0.75, pos.z), chair_mat)
-	var leg_offsets: Array[Vector2] = [
-		Vector2(-0.21, -0.21), Vector2(0.21, -0.21),
-		Vector2(-0.21, 0.21), Vector2(0.21, 0.21),
-	]
-	for off in leg_offsets:
-		_box(self, Vector3(0.05, 0.42, 0.05),
-				Vector3(pos.x + off.x, 0.21, pos.z + off.y), chair_mat)
 
 
 func _build_fbi_characters() -> void:
 	var names: Array[String] = [
-		"Johnny Caldwell", "Butch Callaghan", "Steve Bins",
-		"Fletcher Cormier", "Luka Stryker", "Erling Aasgaard",
+		"Johnny Caldwell",
+		"Butch Callaghan",
+		"Steve Bins",
+		"Fletcher Cormier",
+		"Luka Stryker",
+		"Erling Aasgaard"
 	]
 	var skins: Array[Color] = [
-		Color(0.85, 0.6, 0.45), Color(0.75, 0.5, 0.35),
-		Color(0.6, 0.4, 0.3), Color(0.9, 0.75, 0.6),
-		Color(0.8, 0.55, 0.4), Color(0.7, 0.5, 0.35),
+		Color(0.78, 0.53, 0.4),
+		Color(0.72, 0.48, 0.34),
+		Color(0.58, 0.38, 0.29),
+		Color(0.88, 0.72, 0.58),
+		Color(0.8, 0.54, 0.4),
+		Color(0.66, 0.47, 0.34)
 	]
-	var tie_colors: Array[Color] = [
-		Color(0.6, 0.1, 0.1), Color(0.15, 0.2, 0.5),
-		Color(0.4, 0.4, 0.45), Color(0.5, 0.15, 0.4),
-		Color(0.7, 0.4, 0.1), Color(0.2, 0.35, 0.2),
-	]
-	# Три агента/свидетеля с каждой стороны стола, все смотрят на экран.
-	var positions: Array[Vector3] = [
-		Vector3(FBI_X - 2.1, 0.0, -2.0),
-		Vector3(FBI_X - 2.1, 0.0, 0.0),
-		Vector3(FBI_X - 2.1, 0.0, 2.0),
-		Vector3(FBI_X + 2.1, 0.0, -2.0),
-		Vector3(FBI_X + 2.1, 0.0, 0.0),
-		Vector3(FBI_X + 2.1, 0.0, 2.0),
-	]
-	var suit_shirt: Color = Color(0.92, 0.92, 0.94)
-	var suit_pants: Color = Color(0.04, 0.04, 0.05)
-	var suit_cap: Color = Color(0.04, 0.04, 0.05)
-	for i in range(positions.size()):
-		var chair_pos: Vector3 = Vector3(
-				positions[i].x + (0.55 if positions[i].x < FBI_X else -0.55),
-				0.0, positions[i].z)
-		var back_side: float = -1.0 if positions[i].x < FBI_X else 1.0
-		_make_chair(chair_pos, back_side)
-		var rig: CharacterRig = _make_character(names[i], positions[i],
-				skins[i], suit_shirt, suit_pants, suit_cap,
-				false, true, tie_colors[i], 0.0)
-		_fbi_rigs.append(rig)
+	for i: int in range(6):
+		var side: float = -1.0 if i < 3 else 1.0
+		var z: float = float(i % 3) * 2.0 - 2.0
+		var chair: Vector3 = Vector3(FBI_X + side * 3.0, 0.0, z)
+		helper_box(
+			self,
+			Vector3(0.55, 0.08, 0.55),
+			Vector3(chair.x, 0.48, chair.z),
+			helper_mat(Color(0.07, 0.07, 0.08))
+		)
+		helper_box(
+			self,
+			Vector3(0.08, 0.6, 0.55),
+			Vector3(chair.x + side * 0.25, 0.78, chair.z),
+			helper_mat(Color(0.07, 0.07, 0.08))
+		)
+		var suit: CharacterRig = _make_character(
+			names[i],
+			Vector3(FBI_X + side * 2.0, 0.0, z),
+			skins[i],
+			Color(0.91, 0.92, 0.94),
+			Color(0.035, 0.04, 0.05),
+			false,
+			true,
+			Color(0.35, 0.05, 0.06)
+		)
+		suit.rotation.y = PI if side < 0.0 else 0.0
+		node_fbi_rigs.append(suit)
 
 
 func _build_fbi_screen() -> void:
-	var screen_root: Node3D = Node3D.new()
-	screen_root.position = Vector3(FBI_X, 0.0, -6.8)
-	add_child(screen_root)
-	# Корпус огромного проекционного экрана.
-	var screen_mat: StandardMaterial3D = _emissive_mat(
-			Color(0.05, 0.08, 0.16), 1.1)
-	_quad(screen_root, Vector2(11.4, 4.0), Vector3(0.0, 2.9, 0.0), screen_mat)
-	var title: Label3D = _make_label(screen_root,
-			"FEDERAL BUREAU OF INVESTIGATION — CASE FILE #2026-KOCH",
-			64, Color(0.75, 0.9, 1.0), Vector3(0.0, 4.5, 0.06), 2400.0, false)
-	title.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	# Три панели улик.
-	var panel_x: Array[float] = [-3.7, 0.0, 3.7]
-	var panel_titles: Array[String] = [
-		"ПАНЕЛЬ 1 (Реальная хронология и /callw)",
-		"ПАНЕЛЬ 2 (Прямой IC-повод vs OOC-ассоциации админа)",
-		"ПАНЕЛЬ 3 (Конфликт интересов и служебная проверка)",
-	]
-	var panel_bodies: Array[String] = [
-		"• Игрок сбежал и попал в ДТП -> парни сразу вызвали "
-			+ "полицию и медиков через /callw по правилам.\n"
-			+ "• Luka Stryker приехал ПОСЛЕ этого по IC-звонку друга, "
-			+ "в самом ДТП не участвовал.\n"
-			+ "• Пострадавший не реагировал, компания в ожидании "
-			+ "полиции и скорой общалась в IC.",
-		"• Спустя время в радио прозвучала фамилия Ida Koch "
-			+ "(созвучна с англ. cock — петух).\n"
-			+ "• Реплика \"КОЧЧЧЧЧЧ\" — продолжение диалога друзей "
-			+ "(Johnny_Coldwell -> Butch_Callaghan -> Luka_Stryker) "
-			+ "и попадание в квенту.\n"
-			+ "• Запрет на наказание за личные OOC-ассоциации "
-			+ "администратора с интернет-мемами.",
-		"• Связка: hoodhero (выдал бан) <-> махи (проверяющий) "
-			+ "<-> EBK TALIBAN.\n"
-			+ "• Общий тег в профилях: [EBK OFFICIAL] "
-			+ "и взаимные переписки.\n"
-			+ "• Попытка давления: требование увеличить срок бана "
-			+ "за аргументированную защиту + баннер "
-			+ "\"| Aimbot :: Activated\" под скрином админа.",
-	]
-	for i in range(3):
-		var panel_mat: StandardMaterial3D = _emissive_mat(
-				Color(0.08, 0.11, 0.15), 1.3)
-		_fbi_panel_mats.append(panel_mat)
-		_fbi_panel_positions.append(
-				Vector3(FBI_X + panel_x[i], 2.35, -6.78))
-		_quad(screen_root, Vector2(3.4, 2.6),
-				Vector3(panel_x[i], 2.35, 0.02), panel_mat)
-		var p_title: Label3D = _make_label(screen_root, panel_titles[i],
-				34, Color(0.4, 0.9, 1.0),
-				Vector3(panel_x[i], 3.4, 0.06), 800.0, false)
-		p_title.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-		var p_body: Label3D = _make_label(screen_root, panel_bodies[i],
-				26, Color(0.95, 0.96, 1.0),
-				Vector3(panel_x[i], 2.15, 0.06), 800.0, false)
-		p_body.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-
-
-# ---------------------------------------------------------------------------
-# Пасхалка: металлический сейф / серверная стойка в углу кабинета ФБР
-# ---------------------------------------------------------------------------
-func _build_safe() -> void:
 	var root: Node3D = Node3D.new()
-	root.position = Vector3(FBI_X + 6.6, 0.0, 5.6)
+	root.position = Vector3(FBI_X, 0.0, -6.9)
 	add_child(root)
-	_safe_pos = Vector3(FBI_X + 6.6, 1.0, 5.6)
-	var metal: StandardMaterial3D = _mat(Color(0.35, 0.36, 0.38), 0.4, 0.8)
-	var door_metal: StandardMaterial3D = _mat(Color(0.26, 0.27, 0.3), 0.45, 0.7)
-	# Корпус сейфа и дверь с ручкой.
-	_box(root, Vector3(1.4, 2.0, 1.1), Vector3(0.0, 1.0, 0.0), metal)
-	_box(root, Vector3(1.1, 1.6, 0.08),
-			Vector3(0.0, 1.05, -0.56), door_metal)
-	_cylinder(root, 0.05, 0.3, Vector3(0.4, 1.05, -0.62),
-			_mat(Color(0.75, 0.75, 0.78), 0.3, 0.9))
-	# Серверная стойка рядом с сейфом и ряд индикаторов.
-	var rack_mat: StandardMaterial3D = _mat(Color(0.06, 0.06, 0.07), 0.5, 0.6)
-	_box(root, Vector3(0.9, 1.9, 0.7), Vector3(-1.6, 0.95, 0.0), rack_mat)
-	var indicator_mat: StandardMaterial3D = _emissive_mat(
-			Color(0.2, 1.0, 0.4), 2.5)
-	for i in range(6):
-		var iy: float = 0.35 + float(i) * 0.27
-		_box(root, Vector3(0.5, 0.06, 0.03),
-				Vector3(-1.6, iy, -0.36), indicator_mat)
+	helper_quad(
+		root,
+		Vector2(12.0, 4.1),
+		Vector3(0.0, 2.9, 0.0),
+		helper_emissive_mat(Color(0.035, 0.07, 0.14), 1.2)
+	)
+	helper_label3d(
+		root,
+		"FEDERAL BUREAU OF INVESTIGATION - CASE FILE #2026-KOCH",
+		30,
+		Color(0.76, 0.9, 1.0),
+		Vector3(0.0, 4.5, 0.04),
+		1500.0
+	)
+	var titles: Array[String] = ["ПУНКТ 2.1 / /callw", "IC-ПОВОД И КОНТЕКСТ", "КОНФЛИКТ ИНТЕРЕСОВ"]
+	var bodies: Array[String] = [
+		"Полиция и медики вызваны через /callw до приезда Luka Stryker. Ни один из 6 закрытых подпунктов п. 2.1 не нарушен; несоответствие роли относится к п. 2.2, который не вменялся. Квента полностью соблюдена.",
+		"Системное радио с Ida Koch (в США созвучно с cock). Удлинение букв было неудачной передачей интонации в диалоге Johnny_Coldwell → Butch_Callaghan → Luka_Stryker, а не отсылкой к ролику.",
+		"hoodhero ↔ махи ↔ EBK TALIBAN; общие статусы EBK OFFICIAL. Оффтоп постороннего EBK TalibanChaseEm по п. 3.4 правил форума и требование увеличить срок за аргументированную защиту."
+	]
+	for i: int in range(3):
+		var px: float = -3.9 + float(i) * 3.9
+		var material: StandardMaterial3D = helper_emissive_mat(Color(0.08, 0.12, 0.17), 1.2)
+		helper_quad(root, Vector2(3.55, 2.55), Vector3(px, 2.35, 0.04), material)
+		helper_label3d(root, titles[i], 17, Color(0.38, 0.9, 1.0), Vector3(px, 3.28, 0.08), 490.0)
+		helper_label3d(root, bodies[i], 14, Color(0.95, 0.96, 1.0), Vector3(px, 2.25, 0.08), 500.0)
+		node_fbi_panel_mats.append(material)
+		node_fbi_panel_positions.append(Vector3(FBI_X + px, 2.35, -6.8))
 
 
-# ---------------------------------------------------------------------------
-# Интерфейс: подсказки, имя ракурса, чит-меню, fade-переход
-# ---------------------------------------------------------------------------
+func _build_fbi_evidence() -> void:
+	var board: Node3D = Node3D.new()
+	board.position = Vector3(FBI_X - 7.9, 2.3, 0.0)
+	add_child(board)
+	helper_box(board, Vector3(0.1, 2.2, 3.0), Vector3.ZERO, helper_mat(Color(0.22, 0.13, 0.08)))
+	helper_label3d(
+		board,
+		"hoodhero ↔ махи\nEBK TALIBAN\n[EBK OFFICIAL]",
+		22,
+		Color(1.0, 0.8, 0.45),
+		Vector3(0.08, 0.0, 0.0),
+		500.0
+	)
+	_register_evidence(
+		board,
+		"Улика #3",
+		"Улика #3 (Конфликт интересов): Связка hoodhero <-> махи <-> EBK TALIBAN [EBK OFFICIAL]."
+	)
+	var folder: Node3D = Node3D.new()
+	folder.position = Vector3(FBI_X, 0.9, 1.0)
+	add_child(folder)
+	helper_box(folder, Vector3(0.8, 0.06, 0.6), Vector3.ZERO, helper_mat(Color(0.55, 0.035, 0.04)))
+	helper_cylinder(
+		folder, 0.13, 0.14, Vector3(0.55, 0.07, 0.0), helper_mat(Color(0.72, 0.72, 0.7))
+	)
+	helper_label3d(folder, "CASE FILE", 15, Color(1.0, 0.83, 0.75), Vector3(0.0, 0.1, 0.0), 250.0)
+	_register_evidence(
+		folder,
+		"Пасхалка #2",
+		"Секретное досье: Попытка увеличить срок бана за аргументированную защиту."
+	)
+
+
+func _build_safe() -> void:
+	var safe: Node3D = Node3D.new()
+	safe.position = Vector3(FBI_X + 6.7, 0.0, 5.8)
+	add_child(safe)
+	helper_box(
+		safe,
+		Vector3(1.3, 1.9, 1.0),
+		Vector3.ZERO + Vector3(0.0, 0.95, 0.0),
+		helper_mat(Color(0.28, 0.3, 0.34), 0.35, 0.7)
+	)
+	helper_box(
+		safe, Vector3(0.8, 1.4, 0.06), Vector3(0.0, 0.95, -0.54), helper_mat(Color(0.18, 0.2, 0.23))
+	)
+	var rack: Node3D = Node3D.new()
+	rack.position = Vector3(-1.3, 0.0, 0.0)
+	safe.add_child(rack)
+	helper_box(
+		rack, Vector3(0.8, 1.8, 0.7), Vector3(0.0, 0.9, 0.0), helper_mat(Color(0.035, 0.04, 0.05))
+	)
+	for i: int in range(5):
+		helper_box(
+			rack,
+			Vector3(0.42, 0.05, 0.03),
+			Vector3(0.0, 0.35 + float(i) * 0.26, -0.37),
+			helper_emissive_mat(Color(0.12, 0.9, 0.35), 2.0)
+		)
+	node_safe = safe
+	_register_evidence(
+		safe,
+		"Пасхалка #3",
+		"Пасхалка #3: Секретный архив ФБР. В серверной стойке сохранена полная хронология дела KOCH."
+	)
+
+
+func _register_evidence(target: Node3D, title: String, description: String) -> void:
+	node_evidence.append(target)
+	node_evidence_titles.append(title)
+	node_evidence_texts.append(description)
+
+
 func _build_ui() -> void:
-	var layer: CanvasLayer = CanvasLayer.new()
-	add_child(layer)
-	var panel: PanelContainer = PanelContainer.new()
-	panel.position = Vector2(12.0, 12.0)
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color(0.0, 0.0, 0.0, 0.45)
-	style.set_corner_radius_all(6)
-	style.content_margin_left = 10.0
-	style.content_margin_right = 10.0
-	style.content_margin_top = 6.0
-	style.content_margin_bottom = 6.0
-	panel.add_theme_stylebox_override("panel", style)
-	layer.add_child(panel)
+	node_hud_layer = CanvasLayer.new()
+	add_child(node_hud_layer)
+	node_chat_log = RichTextLabel.new()
+	node_chat_log.position = Vector2(16.0, 14.0)
+	node_chat_log.size = Vector2(570.0, 175.0)
+	node_chat_log.bbcode_enabled = true
+	node_chat_log.scroll_active = false
+	node_chat_log.add_theme_font_size_override("normal_font_size", 18)
+	node_chat_log.add_theme_color_override("default_color", Color(0.88, 0.94, 1.0))
+	node_hud_layer.add_child(node_chat_log)
+	node_hud_label = Label.new()
+	node_hud_label.position = Vector2(920.0, 14.0)
+	node_hud_label.size = Vector2(345.0, 120.0)
+	node_hud_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	node_hud_label.add_theme_font_size_override("font_size", 22)
+	node_hud_label.add_theme_color_override("font_color", Color(0.82, 0.95, 0.72))
+	node_hud_layer.add_child(node_hud_label)
 	var hints: Label = Label.new()
-	hints.text = "WASD + ПКМ — полёт | Tab — камеры (вкл. Admin POV и ФБР) "
-	hints.text += "| F — Улица / ФБР | R — повтор"
-	hints.add_theme_font_size_override("font_size", 15)
-	hints.add_theme_color_override("font_color", Color(0.9, 0.9, 0.9))
-	panel.add_child(hints)
-	_view_label = Label.new()
-	_view_label.position = Vector2(12.0, 46.0)
-	_view_label.add_theme_font_size_override("font_size", 14)
-	_view_label.add_theme_color_override("font_color", Color(0.6, 0.85, 1.0))
-	_view_label.modulate.a = 0.0
-	layer.add_child(_view_label)
-	_aimbot_label = Label.new()
-	_aimbot_label.text = "| Aimbot :: Activated"
-	_aimbot_label.add_theme_font_size_override("font_size", 26)
-	_aimbot_label.add_theme_color_override("font_color", Color(1.0, 0.15, 0.15))
-	_aimbot_label.add_theme_color_override("font_outline_color",
-			Color(0.0, 0.0, 0.0))
-	_aimbot_label.add_theme_constant_override("outline_size", 6)
-	_aimbot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_aimbot_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_aimbot_label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_aimbot_label.offset_top = -70.0
-	_aimbot_label.offset_bottom = -24.0
-	_aimbot_label.visible = false
-	layer.add_child(_aimbot_label)
-	# Полноэкранный ColorRect для fade-out / fade-in между актами.
-	_fade_rect = ColorRect.new()
-	_fade_rect.color = Color(0.0, 0.0, 0.0, 0.0)
-	_fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_fade_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-	layer.add_child(_fade_rect)
+	hints.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	hints.offset_left = 10.0
+	hints.offset_right = -10.0
+	hints.offset_top = -34.0
+	hints.offset_bottom = -5.0
+	hints.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hints.text = "WASD + ПКМ - полёт | Shift - быстрее | Tab - камеры | F - Улица / ФБР | L - фонарик | E - осмотр улики | H - вердикт | V - 16-bit | R - повтор"
+	hints.add_theme_font_size_override("font_size", 16)
+	hints.add_theme_color_override("font_color", Color(0.95, 0.91, 0.72))
+	node_hud_layer.add_child(hints)
+	node_prompt_label = Label.new()
+	node_prompt_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	node_prompt_label.offset_left = -180.0
+	node_prompt_label.offset_right = 180.0
+	node_prompt_label.offset_top = -80.0
+	node_prompt_label.offset_bottom = -46.0
+	node_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	node_prompt_label.add_theme_font_size_override("font_size", 22)
+	node_prompt_label.add_theme_color_override("font_color", Color(1.0, 0.91, 0.45))
+	node_hud_layer.add_child(node_prompt_label)
+	node_inspection_panel = PanelContainer.new()
+	node_inspection_panel.set_anchors_preset(Control.PRESET_CENTER)
+	node_inspection_panel.offset_left = -340.0
+	node_inspection_panel.offset_right = 340.0
+	node_inspection_panel.offset_top = -100.0
+	node_inspection_panel.offset_bottom = 100.0
+	var panel_style: StyleBoxFlat = StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.015, 0.025, 0.05, 0.94)
+	panel_style.border_color = Color(0.35, 0.62, 0.95, 0.9)
+	panel_style.set_border_width_all(2)
+	node_inspection_panel.add_theme_stylebox_override("panel", panel_style)
+	node_hud_layer.add_child(node_inspection_panel)
+	node_inspection_text = Label.new()
+	node_inspection_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	node_inspection_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	node_inspection_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	node_inspection_text.add_theme_font_size_override("font_size", 21)
+	node_inspection_panel.add_child(node_inspection_text)
+	node_inspection_panel.visible = false
+	node_filter_rect = ColorRect.new()
+	node_filter_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	node_filter_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var shader: Shader = Shader.new()
+	shader.code = "shader_type canvas_item;\nuniform sampler2D screen_texture : hint_screen_texture, filter_nearest;\nuniform bool enabled = true;\nvoid fragment(){ vec4 c = texture(screen_texture, SCREEN_UV); if(enabled){ c.rgb = floor(c.rgb * 31.0 + 0.5) / 31.0; float scan = 0.965 + 0.035 * sin(SCREEN_UV.y * 720.0 * 3.14159); c.rgb *= scan; } COLOR = c; }"
+	var shader_material: ShaderMaterial = ShaderMaterial.new()
+	shader_material.shader = shader
+	node_filter_rect.material = shader_material
+	node_hud_layer.add_child(node_filter_rect)
+	node_filter_rect.z_index = 100
+	node_fade_rect = ColorRect.new()
+	node_fade_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	node_fade_rect.color = Color(0.0, 0.0, 0.0, 0.0)
+	node_fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	node_fade_rect.z_index = 110
+	node_hud_layer.add_child(node_fade_rect)
 
 
-# ---------------------------------------------------------------------------
-# Камера и 5 фиксированных ракурсов
-# ---------------------------------------------------------------------------
 func _build_camera() -> void:
-	_camera = Camera3D.new()
-	_camera.fov = 70.0
-	_camera.current = true
-	add_child(_camera)
-	_view_positions = [
-		Vector3(14.0, 11.0, 16.0),
-		Vector3(4.0, 28.0, 6.0),
-		Vector3(1.8, 2.0, -1.2),
-		Vector3(FBI_X, 4.2, 5.8),
-		Vector3(FBI_X, 2.4, -1.0),
+	node_camera = Camera3D.new()
+	node_camera.current = true
+	node_camera.fov = 70.0
+	add_child(node_camera)
+	node_flashlight = SpotLight3D.new()
+	node_flashlight.light_energy = 5.0
+	node_flashlight.light_color = Color(1.0, 0.96, 0.88)
+	node_flashlight.spot_range = 30.0
+	node_flashlight.spot_angle = 32.0
+	node_flashlight.shadow_enabled = true
+	node_flashlight.visible = true
+	node_camera.add_child(node_flashlight)
+	node_camera_positions = [
+		Vector3(14.0, 10.0, 15.0),
+		Vector3(5.0, 5.0, 3.0),
+		Vector3(FBI_X, 4.0, 5.8),
+		Vector3(FBI_X, 2.7, -1.0)
 	]
-	_view_targets = [
-		Vector3(-1.0, 1.5, GROUP_Z),
-		Vector3(0.0, 0.5, GROUP_Z),
-		Vector3(0.5, 1.6, GROUP_Z - 0.3),
+	node_camera_targets = [
+		Vector3(0.0, 1.4, GROUP_Z),
+		Vector3(0.0, 1.6, GROUP_Z),
 		Vector3(FBI_X, 2.0, -6.8),
-		Vector3(FBI_X, 2.7, -6.8),
+		Vector3(FBI_X, 2.6, -6.8)
 	]
-	_view_names = [
-		"Улица ЛА — общий план (сферы слышимости)",
-		"Admin POV — полёт администратора hoodhero",
-		"Улица ЛА — крупный план диалога",
-		"Отдел ФБР — общий план брифинг-зала",
-		"Отдел ФБР — крупный план Кейс-файла",
-	]
-	_apply_view(0, 0.0)
+	_apply_view(0)
 
 
-func _apply_view(index: int, duration: float) -> void:
-	_view_index = index
-	_location = 1 if index >= 3 else 0
-	var pos: Vector3 = _view_positions[index]
-	var target: Vector3 = _view_targets[index]
-	var dir: Vector3 = (target - pos).normalized()
-	var basis: Basis = Basis.looking_at(dir, Vector3.UP)
-	var euler: Vector3 = basis.get_euler(EulerOrder.EULER_ORDER_YXZ)
-	var current_yaw: float = _camera.rotation.y
-	while euler.y - current_yaw > PI:
-		euler.y -= TAU
-	while euler.y - current_yaw < -PI:
-		euler.y += TAU
-	if _cam_tween != null and _cam_tween.is_valid():
-		_cam_tween.kill()
-	if duration <= 0.0:
-		_camera.position = pos
-		_camera.rotation = euler
-	else:
-		_cam_tween = create_tween().set_parallel(true)
-		_cam_tween.tween_property(_camera, "position", pos,
-				duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-		_cam_tween.tween_property(_camera, "rotation", euler,
-				duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	_show_view_name(_view_names[index])
+func _apply_view(index: int) -> void:
+	node_view_index = index % node_camera_positions.size()
+	node_act = 1 if node_view_index >= 2 else 0
+	node_camera.global_position = node_camera_positions[node_view_index]
+	node_camera.look_at(node_camera_targets[node_view_index], Vector3.UP)
 
 
-func _cycle_camera() -> void:
-	_apply_view((_view_index + 1) % VIEW_COUNT, 1.4)
-
-
-func _toggle_location() -> void:
-	if _location == 0:
-		_apply_view(3, 0.0)
-	else:
-		_apply_view(0, 0.0)
-
-
-func _show_view_name(text: String) -> void:
-	_view_label.text = "Камера: " + text
-	_view_label.modulate.a = 1.0
-	_view_label_timer = 2.5
-
-
-# ---------------------------------------------------------------------------
-# Таймлайн Акта 1 и переход во второй акт
-# ---------------------------------------------------------------------------
 func _build_timeline() -> void:
-	_timeline.clear()
-	_timeline.append(_make_event(0.0, _on_system_mark))
-	_timeline.append(_make_event(1.5, _on_luka_walk_start))
-	_timeline.append(_make_event(3.5, _on_ic_status))
-	_timeline.append(_make_event(5.5, _on_radio_text))
-	_timeline.append(_make_event(7.5, _on_johnny_speaks))
-	_timeline.append(_make_event(9.5, _on_butch_speaks))
-	_timeline.append(_make_event(11.0, _on_luka_laughs))
-	_timeline.append(_make_event(12.5, _on_luka_shouts))
-	_timeline.append(_make_event(14.0, _on_chronology_confirmed))
-	_timeline.append(_make_event(15.5, _on_act_transition))
-
-
-func _make_event(time: float, action: Callable) -> TimelineEvent:
-	var e: TimelineEvent = TimelineEvent.new()
-	e.time = time
-	e.action = action
-	return e
-
-
-func _on_system_mark() -> void:
-	_system_label.text = "[СИСТЕМА]: Вызов полиции и медиков (/callw) "
-	_system_label.text += "уже оформлен по всем правилам."
-	_system_label.modulate.a = 1.0
-	_system_label.visible = true
-
-
-func _on_luka_walk_start() -> void:
-	_luka.is_walking = true
-	_luka.walk_progress = 0.0
-
-
-func _on_ic_status() -> void:
-	_ic_label.text = "[IC-ДИАЛОГ]: Компания стоит в ожидании полиции "
-	_ic_label.text += "и медиков, пострадавший не реагирует, "
-	_ic_label.text += "друзья общаются и смеются между собой."
-	_ic_label.modulate.a = 1.0
-	_ic_label.visible = true
-
-
-func _on_radio_text() -> void:
-	_radio_label.text = "[RADIO]: Говорит какая-то Ида КОЧ..."
-	_radio_label.modulate.a = 1.0
-	_radio_label.visible = true
-	if _radio_tween != null and _radio_tween.is_valid():
-		_radio_tween.kill()
-	_radio_tween = create_tween()
-	_radio_tween.tween_interval(2.0)
-	_radio_tween.tween_property(_radio_label, "modulate:a", 0.0, 0.4)
-	_radio_tween.tween_callback(_hide_label.bind(_radio_label))
-
-
-func _on_johnny_speaks() -> void:
-	_show_chat(_johnny, "Что за бред у меня в телефоне играет? "
-			+ "Какая-то Ида КОЧ.", 52, Color.WHITE, 1.9)
-
-
-func _on_butch_speaks() -> void:
-	_show_chat(_butch, "КОЧ.", 52, Color.WHITE, 1.4)
-
-
-func _on_luka_laughs() -> void:
-	_show_chat(_luka, "Хахахзаха", 52, Color(1.0, 0.9, 0.5), 1.4)
-
-
-func _on_luka_shouts() -> void:
-	_show_chat(_luka, "КОЧЧЧЧЧЧ!", 110, Color(1.0, 0.35, 0.25), 3.0)
-	_shout_active = true
-	_shout_timer = 2.2
-
-
-func _on_chronology_confirmed() -> void:
-	_air_label.text = "ХРОНОЛОГИЯ ПОДТВЕРЖДЕНА. "
-	_air_label.text += "ПЕРЕДАЧА ДЕЛА В ОТДЕЛ ФБР..."
-	_air_label.visible = true
-	if _air_tween != null and _air_tween.is_valid():
-		_air_tween.kill()
-	_air_tween = create_tween()
-	_air_tween.tween_property(_air_label, "modulate:a", 1.0, 1.0)
-
-
-func _on_act_transition() -> void:
-	# Плавный fade-out, телепорт камеры в брифинг-зал ФБР, fade-in.
-	if _act_tween != null and _act_tween.is_valid():
-		_act_tween.kill()
-	_act_tween = create_tween()
-	_act_tween.tween_property(_fade_rect, "color:a", 1.0, 0.8) \
-			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	_act_tween.tween_callback(_enter_fbi_after_fade)
-	_act_tween.tween_property(_fade_rect, "color:a", 0.0, 0.8) \
-			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-
-
-func _enter_fbi_after_fade() -> void:
-	_apply_view(3, 0.0)
-
-
-func _show_chat(rig: CharacterRig, text: String, font_size: int,
-		color: Color, duration: float) -> void:
-	var existing: Tween = _rig_chat_tweens.get(rig)
-	if existing != null and existing.is_valid():
-		existing.kill()
-	rig.chat_label.text = text
-	rig.chat_label.font_size = font_size
-	rig.chat_label.modulate = color
-	rig.chat_label.position = rig.chat_base_pos
-	rig.chat_label.visible = true
-	var tween: Tween = create_tween()
-	tween.tween_interval(duration)
-	tween.tween_property(rig.chat_label, "modulate:a", 0.0, 0.5)
-	tween.tween_callback(_hide_label.bind(rig.chat_label))
-	_rig_chat_tweens[rig] = tween
-
-
-func _hide_label(target: Label3D) -> void:
-	# У Label3D (Node3D) нет метода hide() — только свойство visible.
-	target.visible = false
-
-
-# ---------------------------------------------------------------------------
-# Перезапуск всей реконструкции с 0.0 секунды (клавиша R)
-# ---------------------------------------------------------------------------
-func _restart_timeline() -> void:
-	for tween in _misc_tweens:
-		if tween != null and tween.is_valid():
-			tween.kill()
-	_misc_tweens.clear()
-	for rig_key in _rig_chat_tweens:
-		var active: Tween = _rig_chat_tweens[rig_key]
-		if active != null and active.is_valid():
-			active.kill()
-	_rig_chat_tweens.clear()
-	if _radio_tween != null and _radio_tween.is_valid():
-		_radio_tween.kill()
-	if _air_tween != null and _air_tween.is_valid():
-		_air_tween.kill()
-	if _act_tween != null and _act_tween.is_valid():
-		_act_tween.kill()
-	if _luka_turn_tween != null and _luka_turn_tween.is_valid():
-		_luka_turn_tween.kill()
-	_fade_rect.color = Color(0.0, 0.0, 0.0, 0.0)
-	_scene_time = 0.0
-	for e in _timeline:
-		e.fired = false
-	# Luka снова стоит в 14 метрах и ещё не идёт к компании.
-	_luka.is_walking = false
-	_luka.walk_progress = 0.0
-	_luka.position = _luka.home_position
-	_luka.rotation.y = _luka.walk_facing_yaw
-	_luka.body_root.position.y = 0.0
-	_luka.left_leg.rotation.x = 0.0
-	_luka.right_leg.rotation.x = 0.0
-	_luka.left_arm.rotation.x = 0.0
-	_luka.right_arm.rotation.x = 0.0
-	# Сбрасываем все подписи.
-	var street_rigs: Array[CharacterRig] = [
-		_johnny, _butch, _steve, _fletcher, _luka, _erling,
+	var times: Array[float] = [0.0, 1.5, 3.5, 5.5, 7.5, 9.5, 11.0, 12.5, 14.0, 15.5]
+	var actions: Array[Callable] = [
+		_timeline_system,
+		_timeline_arrival,
+		_timeline_status,
+		_timeline_radio,
+		_timeline_johnny,
+		_timeline_butch,
+		_timeline_luka_laugh,
+		_timeline_luka_shout,
+		_timeline_confirmed,
+		_timeline_transition
 	]
-	var all_rigs: Array[CharacterRig] = []
-	all_rigs.append_array(street_rigs)
-	all_rigs.append_array(_fbi_rigs)
-	for rig in all_rigs:
-		rig.chat_label.visible = false
-		rig.chat_label.modulate.a = 1.0
-		rig.chat_label.position = rig.chat_base_pos
-	_radio_label.visible = false
-	_radio_label.modulate.a = 1.0
-	_system_label.visible = false
-	_system_label.modulate.a = 1.0
-	_ic_label.visible = false
-	_ic_label.modulate.a = 1.0
-	_air_label.visible = false
-	_air_label.modulate.a = 0.0
-	_shout_active = false
-	_shout_timer = 0.0
-	_aimbot_label.visible = false
-	_aimbot_timer = 0.0
-	_aimbot_cooldown = 0.0
-	_apply_view(0, 0.0)
+	for i: int in range(times.size()):
+		var event: TimelineEvent = TimelineEvent.new()
+		event.time = times[i]
+		event.action = actions[i]
+		node_timeline.append(event)
 
 
-# ---------------------------------------------------------------------------
-# Кадровая логика
-# ---------------------------------------------------------------------------
+func _timeline_system() -> void:
+	node_system_label.text = "[СИСТЕМА]: Вызов полиции и медиков (/callw) уже оформлен по всем правилам."
+	node_system_label.visible = true
+	_add_chat("[СИСТЕМА]", "Вызов полиции и медиков (/callw) уже оформлен по всем правилам.")
+
+
+func _timeline_arrival() -> void:
+	node_luka.is_walking = true
+	node_luka.walk_progress = 0.0
+	_add_chat(
+		"[СИСТЕМА]", "Luka Stryker прибыл после IC-звонка друга; в погоне и ДТП не участвовал."
+	)
+
+
+func _timeline_status() -> void:
+	node_ic_label.text = "[IC-ДИАЛОГ]: Компания стоит в ожидании полиции и медиков, пострадавший не реагирует, друзья общаются между собой."
+	node_ic_label.visible = true
+	_add_chat(
+		"[IC-ДИАЛОГ]",
+		"Компания стоит в ожидании полиции и медиков, пострадавший не реагирует, друзья общаются между собой."
+	)
+
+
+func _timeline_radio() -> void:
+	node_radio_label.text = "[RADIO]: Говорит какая-то Ида КОЧ..."
+	node_radio_label.visible = true
+	_add_chat("[RADIO]", "Говорит какая-то Ида КОЧ...")
+
+
+func _timeline_johnny() -> void:
+	_show_character_chat(
+		node_johnny, "Что за бред у меня в телефоне играет? Какая-то Ида КОЧ.", 38, Color.WHITE
+	)
+	_add_chat("Johnny Caldwell", "Что за бред у меня в телефоне играет? Какая-то Ида КОЧ.")
+
+
+func _timeline_butch() -> void:
+	_show_character_chat(node_butch, "КОЧ.", 48, Color.WHITE)
+	_add_chat("Butch Callaghan", "КОЧ.")
+
+
+func _timeline_luka_laugh() -> void:
+	_show_character_chat(node_luka, "Хахахзаха", 48, Color(1.0, 0.9, 0.5))
+	_add_chat("Luka Stryker", "Хахахзаха")
+
+
+func _timeline_luka_shout() -> void:
+	_show_character_chat(node_luka, "КОЧЧЧЧЧЧ!", 92, Color(1.0, 0.35, 0.25))
+	node_shout_time = 2.0
+	_add_chat("Luka Stryker", "КОЧЧЧЧЧЧ!")
+
+
+func _timeline_confirmed() -> void:
+	node_air_label.text = "ХРОНОЛОГИЯ ПОДТВЕРЖДЕНА. ПЕРЕДАЧА ДЕЛА В ОТДЕЛ ФБР..."
+	node_air_label.visible = true
+	_add_chat("[СИСТЕМА]", "ХРОНОЛОГИЯ ПОДТВЕРЖДЕНА. ПЕРЕДАЧА ДЕЛА В ОТДЕЛ ФБР...")
+
+
+func _timeline_transition() -> void:
+	if node_fade_tween != null and node_fade_tween.is_valid():
+		node_fade_tween.kill()
+	node_fade_tween = create_tween()
+	node_fade_tween.tween_property(node_fade_rect, "color:a", 1.0, 0.7)
+	node_fade_tween.tween_callback(_enter_fbi)
+	node_fade_tween.tween_property(node_fade_rect, "color:a", 0.0, 0.7)
+
+
+func _enter_fbi() -> void:
+	_apply_view(2)
+	_add_chat("[FBI]", "Брифинг-зал. Дело #2026-KOCH открыто для разбора.")
+
+
+func _show_character_chat(rig: CharacterRig, text: String, size: int, color: Color) -> void:
+	rig.node_chat_label.text = text
+	rig.node_chat_label.font_size = size
+	rig.node_chat_label.modulate = color
+	rig.node_chat_label.visible = true
+
+
+func _add_chat(speaker: String, text: String) -> void:
+	node_chat_log.append_text("[color=#78b8ff]" + speaker + "[/color]: " + text + "\n")
+
+
+func _restart_timeline() -> void:
+	if node_fade_tween != null and node_fade_tween.is_valid():
+		node_fade_tween.kill()
+	node_fade_rect.color = Color(0.0, 0.0, 0.0, 0.0)
+	node_scene_time = 0.0
+	node_chat_log.clear()
+	for event: TimelineEvent in node_timeline:
+		event.fired = false
+	node_luka.position = node_luka.home_position
+	node_luka.is_walking = false
+	node_luka.walk_progress = 0.0
+	node_system_label.visible = false
+	node_ic_label.visible = false
+	node_radio_label.visible = false
+	node_air_label.visible = false
+	node_inspection_panel.visible = false
+	node_inspected_index = -1
+	for rig: CharacterRig in [
+		node_johnny, node_butch, node_steve, node_fletcher, node_luka, node_victim
+	]:
+		rig.node_chat_label.visible = false
+	_apply_view(0)
+
+
 func _process(delta: float) -> void:
-	_scene_time += delta
-	for e in _timeline:
-		if not e.fired and _scene_time >= e.time:
-			e.fired = true
-			e.action.call()
-	_update_luka_walk(delta)
-	if _shout_active:
-		_shout_timer -= delta
-		_luka.chat_label.position = _luka.chat_base_pos \
-				+ Vector3(_rng.randf_range(-0.05, 0.05),
-				_rng.randf_range(-0.05, 0.05), 0.0)
-		if _shout_timer <= 0.0:
-			_shout_active = false
-			_luka.chat_label.position = _luka.chat_base_pos
-	_update_los_line()
-	_update_aimbot(delta)
-	_update_panel_highlight(delta)
+	node_scene_time += delta
+	node_blink_time += delta
+	if node_blink_time >= 0.5:
+		node_blink_time = 0.0
+		node_hud_star_on = not node_hud_star_on
+	for event: TimelineEvent in node_timeline:
+		if not event.fired and node_scene_time >= event.time:
+			event.fired = true
+			event.action.call()
+	_update_walk(delta)
 	_update_camera(delta)
-	if _view_label_timer > 0.0:
-		_view_label_timer -= delta
-		_view_label.modulate.a = clampf(_view_label_timer / 0.6, 0.0, 1.0)
+	_update_hud()
+	_update_evidence_prompt()
+	if node_shout_time > 0.0:
+		node_shout_time -= delta
+		var jitter: Vector3 = Vector3(
+			node_rng.randf_range(-0.04, 0.04), node_rng.randf_range(-0.04, 0.04), 0.0
+		)
+		node_luka.node_chat_label.position = Vector3(0.0, 3.0, 0.0) + jitter
+	if node_act == 1:
+		for i: int in range(node_fbi_panel_mats.size()):
+			var dist: float = node_camera.global_position.distance_to(node_fbi_panel_positions[i])
+			node_fbi_panel_mats[i].emission_energy_multiplier = 2.2 if dist < 5.0 else 1.2
 
 
-func _update_luka_walk(delta: float) -> void:
-	if not _luka.is_walking:
+func _update_walk(delta: float) -> void:
+	if not node_luka.is_walking:
 		return
-	_luka.walk_progress += delta / WALK_DURATION
-	var t: float = clampf(_luka.walk_progress, 0.0, 1.0)
+	node_luka.walk_progress += delta / WALK_DURATION
+	var t: float = clampf(node_luka.walk_progress, 0.0, 1.0)
 	var eased: float = t * t * (3.0 - 2.0 * t)
-	_luka.position = _luka.home_position.lerp(_luka.walk_target, eased)
-	var phase: float = _scene_time * 8.5
-	_luka.body_root.position.y = absf(sin(phase)) * 0.05
-	_luka.left_leg.rotation.x = sin(phase) * 0.5
-	_luka.right_leg.rotation.x = -sin(phase) * 0.5
-	_luka.left_arm.rotation.x = -sin(phase) * 0.35
-	_luka.right_arm.rotation.x = sin(phase) * 0.35
+	node_luka.position = node_luka.home_position.lerp(node_luka.walk_target, eased)
+	var phase: float = node_scene_time * 8.0
+	node_luka.node_left_leg.rotation.x = sin(phase) * 0.45
+	node_luka.node_right_leg.rotation.x = -sin(phase) * 0.45
 	if t >= 1.0:
-		_luka.is_walking = false
-		_luka.body_root.position.y = 0.0
-		_luka.left_leg.rotation.x = 0.0
-		_luka.right_leg.rotation.x = 0.0
-		_luka.left_arm.rotation.x = 0.0
-		_luka.right_arm.rotation.x = 0.0
-		_luka_turn_tween = create_tween()
-		_luka_turn_tween.tween_property(_luka, "rotation:y", PI, 0.8) \
-				.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		node_luka.is_walking = false
+		node_luka.node_left_leg.rotation.x = 0.0
+		node_luka.node_right_leg.rotation.x = 0.0
+
+
+func _update_hud() -> void:
+	var star: String = "★" if node_hud_star_on else "☆"
+	var light_status: String = "ВКЛ" if node_flashlight_enabled else "ВЫКЛ"
+	node_hud_label.text = "$00000228\n" + star + "\n20:21\n[ФОНАРИК: " + light_status + "]"
+
+
+func _update_evidence_prompt() -> void:
+	var nearest: int = -1
+	var nearest_distance: float = 5.5
+	for i: int in range(node_evidence.size()):
+		var distance: float = node_camera.global_position.distance_to(
+			node_evidence[i].global_position
+		)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest = i
+	node_inspected_index = nearest
+	node_prompt_label.text = "[E] Осмотреть улику" if nearest >= 0 else ""
 
 
 func _update_camera(delta: float) -> void:
-	var speed: float = 6.0
-	if Input.is_key_pressed(KEY_SHIFT):
-		speed *= 3.0
-	var basis: Basis = _camera.global_transform.basis
-	var move: Vector3 = Vector3.ZERO
+	var movement: Vector3 = Vector3.ZERO
+	var speed: float = 7.0 if not Input.is_key_pressed(KEY_SHIFT) else 20.0
+	var basis: Basis = node_camera.global_transform.basis
 	if Input.is_physical_key_pressed(KEY_W):
-		move -= basis.z
+		movement -= basis.z
 	if Input.is_physical_key_pressed(KEY_S):
-		move += basis.z
+		movement += basis.z
 	if Input.is_physical_key_pressed(KEY_A):
-		move -= basis.x
+		movement -= basis.x
 	if Input.is_physical_key_pressed(KEY_D):
-		move += basis.x
+		movement += basis.x
 	if Input.is_physical_key_pressed(KEY_SPACE):
-		move += Vector3.UP
+		movement += Vector3.UP
 	if Input.is_physical_key_pressed(KEY_CTRL):
-		move -= Vector3.UP
-	if move.length_squared() > 0.0001:
-		if _cam_tween != null and _cam_tween.is_valid():
-			_cam_tween.kill()
-		_camera.global_position += move.normalized() * speed * delta
+		movement -= Vector3.UP
+	if movement.length_squared() > 0.0:
+		node_camera.global_position += movement.normalized() * speed * delta
 
 
-func _update_aimbot(delta: float) -> void:
-	if _aimbot_cooldown > 0.0:
-		_aimbot_cooldown -= delta
-	if _aimbot_timer > 0.0:
-		_aimbot_timer -= delta
-		if _aimbot_timer <= 0.0:
-			_aimbot_label.visible = false
-			_aimbot_cooldown = 4.0
-	elif _aimbot_cooldown <= 0.0:
-		var dist: float = _camera.global_position.distance_to(_safe_pos)
-		if dist < SAFE_DISTANCE:
-			_aimbot_label.visible = true
-			_aimbot_timer = 3.0
-
-
-func _update_panel_highlight(delta: float) -> void:
-	# Панели Кейс-файла вспыхивают, когда камера подлетает к ним вплотную.
-	if _location != 1:
-		return
-	var blend: float = clampf(delta * 6.0, 0.0, 1.0)
-	for i in range(_fbi_panel_mats.size()):
-		var dist: float = _camera.global_position.distance_to(
-				_fbi_panel_positions[i])
-		var target_energy: float = 4.0 if dist < 4.5 else 1.3
-		var mat: StandardMaterial3D = _fbi_panel_mats[i]
-		mat.emission_energy_multiplier = lerpf(
-				mat.emission_energy_multiplier, target_energy, blend)
-
-
-# ---------------------------------------------------------------------------
-# Ввод: мышь, Tab, F, R
-# ---------------------------------------------------------------------------
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
-		var mb: InputEventMouseButton = event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_RIGHT:
-			_rmb_held = mb.pressed
-			if mb.pressed:
-				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-			else:
-				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	elif event is InputEventMouseMotion:
-		if _rmb_held:
-			var mm: InputEventMouseMotion = event as InputEventMouseMotion
-			if _cam_tween != null and _cam_tween.is_valid():
-				_cam_tween.kill()
-			_camera.rotation.y -= mm.relative.x * 0.0028
-			_camera.rotation.x = clampf(
-					_camera.rotation.x - mm.relative.y * 0.0028, -1.55, 1.55)
+		var mouse_button: InputEventMouseButton = event as InputEventMouseButton
+		if mouse_button.button_index == MOUSE_BUTTON_RIGHT:
+			node_mouse_held = mouse_button.pressed
+			Input.mouse_mode = (
+				Input.MOUSE_MODE_CAPTURED if node_mouse_held else Input.MOUSE_MODE_VISIBLE
+			)
+	elif event is InputEventMouseMotion and node_mouse_held:
+		var motion: InputEventMouseMotion = event as InputEventMouseMotion
+		node_camera.rotation.y -= motion.relative.x * 0.0028
+		node_camera.rotation.x = clampf(
+			node_camera.rotation.x - motion.relative.y * 0.0028, -1.5, 1.5
+		)
 	elif event is InputEventKey:
-		var k: InputEventKey = event as InputEventKey
-		if k.pressed and not k.echo:
-			if k.physical_keycode == KEY_TAB:
-				_cycle_camera()
-			elif k.physical_keycode == KEY_F:
-				_toggle_location()
-			elif k.physical_keycode == KEY_R:
-				_restart_timeline()
+		var key_event: InputEventKey = event as InputEventKey
+		if key_event.pressed and not key_event.echo:
+			match key_event.physical_keycode:
+				KEY_R:
+					_restart_timeline()
+				KEY_TAB:
+					_apply_view(node_view_index + 1)
+				KEY_F:
+					_apply_view(2 if node_act == 0 else 0)
+				KEY_L:
+					node_flashlight_enabled = not node_flashlight_enabled
+					node_flashlight.visible = node_flashlight_enabled
+				KEY_V:
+					node_filter_enabled = not node_filter_enabled
+					var shader_material: ShaderMaterial = (
+						node_filter_rect.material as ShaderMaterial
+					)
+					shader_material.set_shader_parameter("enabled", node_filter_enabled)
+				KEY_E:
+					_inspect_evidence()
+				KEY_H:
+					_show_verdict()
+				KEY_ESCAPE:
+					node_inspection_panel.visible = false
+					Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
-# ---------------------------------------------------------------------------
-# Вспомогательные конструкторы геометрии и материалов
-# ---------------------------------------------------------------------------
-func _mat(color: Color, roughness: float = 0.9,
-		metallic: float = 0.0) -> StandardMaterial3D:
-	var m: StandardMaterial3D = StandardMaterial3D.new()
-	m.albedo_color = color
-	m.roughness = roughness
-	m.metallic = metallic
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	return m
+func _inspect_evidence() -> void:
+	if node_inspected_index >= 0 and node_inspected_index < node_evidence_texts.size():
+		node_inspection_text.text = node_evidence_texts[node_inspected_index]
+		node_inspection_panel.visible = true
+		_add_chat("[УЛИКА]", node_evidence_titles[node_inspected_index] + " осмотрена.")
 
 
-func _emissive_mat(color: Color, energy: float = 2.0) -> StandardMaterial3D:
-	var m: StandardMaterial3D = StandardMaterial3D.new()
-	m.albedo_color = color
-	m.emission_enabled = true
-	m.emission = color
-	m.emission_energy_multiplier = energy
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	return m
+func _show_verdict() -> void:
+	node_inspection_text.text = "ВЕРДИКТ: По представленным материалам нарушение п. 2.1 не установлено. События /callw, IC-повод и контекст радиодиалога подтверждены таймлайном."
+	node_inspection_panel.visible = true
+	_add_chat("[FBI]", "Вердикт по делу #2026-KOCH открыт.")
 
 
-func _box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material,
-		operation: CSGShape3D.Operation = CSGShape3D.OPERATION_UNION) -> CSGBox3D:
+func helper_mat(color: Color, roughness: float = 0.85, metallic: float = 0.0) -> StandardMaterial3D:
+	var material: StandardMaterial3D = StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = roughness
+	material.metallic = metallic
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return material
+
+
+func helper_emissive_mat(color: Color, energy: float) -> StandardMaterial3D:
+	var material: StandardMaterial3D = helper_mat(color)
+	material.emission_enabled = true
+	material.emission = color
+	material.emission_energy_multiplier = energy
+	return material
+
+
+func helper_box(parent: Node3D, size: Vector3, pos: Vector3, material: Material) -> CSGBox3D:
 	var box: CSGBox3D = CSGBox3D.new()
 	box.size = size
 	box.position = pos
-	box.material = mat
-	box.operation = operation
+	box.material = material
 	parent.add_child(box)
 	return box
 
 
-func _cylinder(parent: Node3D, radius: float, height: float, pos: Vector3,
-		mat: Material, sides: int = 20) -> CSGCylinder3D:
-	var cyl: CSGCylinder3D = CSGCylinder3D.new()
-	cyl.radius = radius
-	cyl.height = height
-	cyl.sides = sides
-	cyl.position = pos
-	cyl.material = mat
-	parent.add_child(cyl)
-	return cyl
+func helper_box_mesh(
+	parent: Node3D, size: Vector3, pos: Vector3, material: Material
+) -> MeshInstance3D:
+	var mesh: BoxMesh = BoxMesh.new()
+	mesh.size = size
+	mesh.material = material
+	var instance: MeshInstance3D = MeshInstance3D.new()
+	instance.mesh = mesh
+	instance.position = pos
+	parent.add_child(instance)
+	return instance
 
 
-func _sphere(parent: Node3D, radius: float, pos: Vector3,
-		mat: Material) -> CSGSphere3D:
-	var sph: CSGSphere3D = CSGSphere3D.new()
-	sph.radius = radius
-	sph.radial_segments = 20
-	sph.rings = 12
-	sph.smooth_faces = true
-	sph.position = pos
-	sph.material = mat
-	parent.add_child(sph)
-	return sph
+func helper_cylinder(
+	parent: Node3D, radius: float, height: float, pos: Vector3, material: Material
+) -> CSGCylinder3D:
+	var cylinder: CSGCylinder3D = CSGCylinder3D.new()
+	cylinder.radius = radius
+	cylinder.height = height
+	cylinder.position = pos
+	cylinder.material = material
+	parent.add_child(cylinder)
+	return cylinder
 
 
-func _capsule(parent: Node3D, radius: float, height: float, pos: Vector3,
-		mat: Material) -> MeshInstance3D:
-	# Капсулы персонажей: CapsuleMesh (в Godot нет CSGCapsule3D).
-	var cap_mesh: CapsuleMesh = CapsuleMesh.new()
-	cap_mesh.radius = radius
-	cap_mesh.height = height
-	cap_mesh.material = mat
-	var cap: MeshInstance3D = MeshInstance3D.new()
-	cap.mesh = cap_mesh
-	cap.position = pos
-	parent.add_child(cap)
-	return cap
+func helper_sphere(parent: Node3D, radius: float, pos: Vector3, material: Material) -> CSGSphere3D:
+	var sphere: CSGSphere3D = CSGSphere3D.new()
+	sphere.radius = radius
+	sphere.position = pos
+	sphere.radial_segments = 20
+	sphere.rings = 12
+	sphere.material = material
+	parent.add_child(sphere)
+	return sphere
 
 
-func _quad(parent: Node3D, size: Vector2, pos: Vector3,
-		mat: Material) -> MeshInstance3D:
-	var quad: QuadMesh = QuadMesh.new()
-	quad.size = size
-	var mi: MeshInstance3D = MeshInstance3D.new()
-	mi.mesh = quad
-	mi.material_override = mat
-	mi.position = pos
-	parent.add_child(mi)
-	return mi
+func helper_capsule(
+	parent: Node3D, radius: float, height: float, pos: Vector3, material: Material
+) -> MeshInstance3D:
+	var capsule_mesh: CapsuleMesh = CapsuleMesh.new()
+	capsule_mesh.radius = radius
+	capsule_mesh.height = height
+	capsule_mesh.material = material
+	var instance: MeshInstance3D = MeshInstance3D.new()
+	instance.mesh = capsule_mesh
+	instance.position = pos
+	parent.add_child(instance)
+	return instance
 
 
-func _limb(parent: Node3D, pivot_pos: Vector3, radius: float,
-		length: float, mat: Material) -> Node3D:
+func helper_limb(
+	parent: Node3D, pivot_pos: Vector3, radius: float, length: float, material: Material
+) -> Node3D:
 	var pivot: Node3D = Node3D.new()
 	pivot.position = pivot_pos
 	parent.add_child(pivot)
-	_capsule(pivot, radius, length, Vector3(0.0, -length * 0.5, 0.0), mat)
+	helper_capsule(pivot, radius, length, Vector3(0.0, -length * 0.5, 0.0), material)
 	return pivot
 
 
-func _make_label(parent: Node3D, text: String, font_size: int, color: Color,
-		pos: Vector3, width: float = 700.0,
-		billboard: bool = true) -> Label3D:
+func helper_quad(parent: Node3D, size: Vector2, pos: Vector3, material: Material) -> MeshInstance3D:
+	var mesh: QuadMesh = QuadMesh.new()
+	mesh.size = size
+	mesh.material = material
+	var instance: MeshInstance3D = MeshInstance3D.new()
+	instance.mesh = mesh
+	instance.position = pos
+	parent.add_child(instance)
+	return instance
+
+
+func helper_label3d(
+	parent: Node3D, text: String, font_size: int, color: Color, pos: Vector3, width: float
+) -> Label3D:
 	var label: Label3D = Label3D.new()
 	label.text = text
 	label.font_size = font_size
-	label.pixel_size = 0.004
 	label.modulate = color
-	label.outline_size = 8
-	label.outline_modulate = Color(0.0, 0.0, 0.0, 0.9)
-	if billboard:
-		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.pixel_size = 0.004
+	label.outline_size = 7
+	label.outline_modulate = Color(0.0, 0.0, 0.0, 0.95)
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.width = width
 	label.position = pos
 	parent.add_child(label)
 	return label
-
-
-func _make_radial_texture(size: int = 128) -> Texture2D:
-	var img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
-	var center: float = float(size) * 0.5
-	for y in range(size):
-		for x in range(size):
-			var d: float = Vector2(
-					float(x) - center, float(y) - center).length() / center
-			var a: float = clampf(1.0 - d, 0.0, 1.0)
-			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, a * a))
-	return ImageTexture.create_from_image(img)
